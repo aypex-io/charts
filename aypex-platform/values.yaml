@@ -93,7 +93,7 @@ dragonfly:
   image:
     registry: ghcr.io
     repository: dragonflydb/dragonfly
-    tag: v1.40.2
+    tag: v2.2.0
 
   ## Access NetworkPolicy for every Dragonfly instance in the release
   ## (templates/dragonfly-access-networkpolicy.yaml): 6379 from any pod in the
@@ -106,6 +106,12 @@ dragonfly:
     operatorNamespace: dragonfly-operator-system
     operatorPodLabels:
       control-plane: controller-manager
+
+  ## Egress NetworkPolicy for every Dragonfly instance in the release
+  ## (templates/dragonfly-egress-networkpolicy.yaml): blocks all outbound
+  ## traffic except replication (9999) to sibling dragonfly pods. ON by default.
+  egressNetworkPolicy:
+    enabled: true
 
   ## Prometheus scrape annotations, applied to every redis-* pod. Alloy's
   ## annotation job (gitops-obs base/helm/alloy) keeps pods with
@@ -168,7 +174,7 @@ redisQueue:
   image:
     registry: ghcr.io
     repository: dragonflydb/dragonfly
-    tag: v1.40.2
+    tag: v2.2.0
   persistence:
     storageClass: ceph-block
     size: 2Gi
@@ -185,7 +191,7 @@ redisCache:
   image:
     registry: ghcr.io
     repository: dragonflydb/dragonfly
-    tag: v1.40.2
+    tag: v2.2.0
   resources: {}
 
 ## @section ExternalSecrets

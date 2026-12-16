@@ -1,0 +1,40 @@
+{{- /*
+Blocks outbound connections from every Dragonfly instance in this release,
+except replication between its own pods.
+
+WHY. A cache or queue server has no reason to open connections, apart from
+replication, where a replica dials its master. Allowing only that keeps each
+instance's replication traffic inside its own release.
+
+The operator configures replication by pod IP on the admin port (9999), so
+that port to sibling pods is all these instances need. No DNS: nothing here
+resolves a name (--version_check=false, snapshots go to a local volume).
+Snapshots to object storage would need egress of their own: disable this and
+supply a policy that allows the endpoint.
+
+Egress only, so it adds to dragonfly-access and leaves the ingress rules alone.
+*/}}
+{{- $np := .Values.dragonfly.egressNetworkPolicy | default dict }}
+{{- $anyDragonfly := or .Values.redisQueue.enabled .Values.redisCache.enabled (.Values.redisCable | default dict).enabled }}
+{{- if and $anyDragonfly (ne (toString $np.enabled) "false") }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dragonfly-egress
+  namespace: {{ include "spree-store.namespace" . }}
+  labels: {{- include "spree-store.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: dragonfly
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: dragonfly
+      ports:
+        - port: 9999
+          protocol: TCP
+{{- end }}
