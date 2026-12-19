@@ -13,7 +13,8 @@ in the stg overlay. See charts/spree-platform/values.yaml jobs.stagingRefresh an
 the backend `tkf:staging:sanitize` rake task.
 
 Phases: restore prod dumps into the local Postgres; migrate-spree (db:migrate,
-then spree:upgrade when the image ships it); migrate-payload; sanitize; dump the
+then spree:upgrade when the image ships it); migrate-payload (only with
+cms.enabled); sanitize; dump the
 result; load it into stg.
 
 Native sidecars (restartPolicy:Always initContainers) need k8s >= 1.28 — verified
@@ -23,12 +24,9 @@ on N27a before enabling.
 {{- $r := .Values.jobs.stagingRefresh -}}
 {{- $pgImage := $r.pgImage | default .Values.cnpg.imageName -}}
 {{- $spreeImage := printf "%s/%s:%s" .Values.web.image.registry .Values.web.image.repository .Values.images.spree -}}
-{{- $payloadImage := printf "%s/%s:%s" .Values.cms.image.registry .Values.cms.image.repository .Values.images.cms -}}
 {{- $serverName := $r.backup.serverName | default .Values.cnpg.name -}}
 {{- $stgRw := printf "%s-rw" .Values.cnpg.name -}}
 {{- $spreeDb := include "spree-store.resourceName" (dict "ctx" . "suffix" "spree-db") -}}
-{{- $cmsDb := include "spree-store.resourceName" (dict "ctx" . "suffix" "cms-db") -}}
-{{- $cmsPayload := include "spree-store.resourceName" (dict "ctx" . "suffix" "cms-payload") -}}
 {{- $railsSecret := include "spree-store.resourceName" (dict "ctx" . "suffix" "spree-rails") -}}
 apiVersion: batch/v1
 kind: CronJob
@@ -209,9 +207,11 @@ spec:
               volumeMounts:
                 - { name: tmp, mountPath: /tmp }
 
+            {{- if .Values.cms.enabled }}
+
             # ---- Phase 4: migrate the dumped Payload schema ----
             - name: migrate-payload
-              image: {{ $payloadImage }}
+              image: {{ printf "%s/%s:%s" .Values.cms.image.registry .Values.cms.image.repository .Values.images.cms }}
               securityContext: {{- include "spree-store.refreshRailsSecurity" . | nindent 16 }}
               command: [./node_modules/.bin/payload, migrate]
               env:
@@ -223,9 +223,10 @@ spec:
               # boot without it, same as the cms-migrate Job.
               envFrom:
                 - secretRef:
-                    name: {{ $cmsPayload }}
+                    name: {{ include "spree-store.resourceName" (dict "ctx" . "suffix" "cms-payload") }}
               volumeMounts:
                 - { name: tmp, mountPath: /tmp }
+            {{- end }}
 
             # ---- Phase 5: sanitize (scrub PII, kill payments, reinstate keys) ----
             - name: sanitize
