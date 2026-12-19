@@ -53,6 +53,7 @@ spec:
   # password the ExternalSecret-fed passwordSecret can't match, so the
   # workload's auth fails. List every non-bootstrap owner here so CNPG
   # keeps each user's password in sync with its declared secret.
+  {{- if gt (len .Values.cnpg.databases) 1 }}
   managed:
     roles:
     {{- range $i, $db := .Values.cnpg.databases }}
@@ -64,6 +65,7 @@ spec:
         name: {{ $db.passwordSecret }}
     {{- end }}
     {{- end }}
+  {{- end }}
 
   storage:
     size: {{ .Values.cnpg.storageSize }}

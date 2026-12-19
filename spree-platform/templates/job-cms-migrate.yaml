@@ -1,4 +1,4 @@
-{{- if and .Values.jobs.cmsMigrate.enabled .Values.images.cms }}
+{{- if and .Values.cms.enabled .Values.jobs.cmsMigrate.enabled .Values.images.cms }}
 {{- $cmsDb := include "spree-store.resourceName" (dict "ctx" . "suffix" "cms-db") -}}
 {{- $cmsPayload := include "spree-store.resourceName" (dict "ctx" . "suffix" "cms-payload") -}}
 {{- $name := printf "%s-cms-migrate-%s" .Release.Name (.Values.images.cms | sha256sum | trunc 8) -}}

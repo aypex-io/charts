@@ -1,0 +1,85 @@
+# CI render fixture: the tenant in ci-values.yaml, without a CMS
+# (cms.enabled: false). Nothing of Payload may be rendered.
+customer:
+  slug: ci
+env: stg
+
+hostnames:
+  admin: admin.example.test
+  api: api.example.test
+  storefront: shop.example.test
+publicURL:
+  admin: https://admin.example.test
+  api: https://api.example.test
+  storefront: https://shop.example.test
+gateway:
+  sectionNames:
+    fitness: [wildcard-example-test-https]
+    com: [wildcard-example-test-https]
+
+cnpg:
+  name: ci-db
+  instances: 1
+  databases:
+    - name: spree
+      owner: spree
+      passwordSecret: ci-spree-db
+  scheduledBackup:
+    enabled: true
+    immediate: true
+  objectStore:
+    enabled: true
+    bucket: ci-data-backups
+    path: pg/ci/stg
+
+externalSecrets:
+  asmKeys:
+    bundle: N27a/ci
+    spreeS3: service_user/prod/ci-spree-stg
+    cnpgBackup: service_user/prod/cnpg
+
+typesense:
+  enabled: true
+
+global:
+  s3:
+    spreeBucket: ci-spree-stg-storage
+  # Lights up the Typesense search provider on the backend. `-svc` is the
+  # operator-owned REST Service name (TyKO), not a typo.
+  typesenseUrl: http://typesense-svc:8108
+
+images:
+  spree: "0.0.0"
+  storefront: "0.0.0"
+
+# Exercise the nightly prod→staging refresh CronJob template.
+jobs:
+  stagingRefresh:
+    enabled: true
+    awsSecret: ci-stg-refresh
+    backup:
+      bucket: ci-data-backups
+      path: pg/ci/prd
+    databases:
+      - { name: spree, owner: spree, passwordSecret: ci-spree-db }
+    mediaSync:
+      - { from: ci-spree-prd-storage, to: ci-spree-stg-storage }
+    railsEnv:
+      - { name: SMTP_FROM_ADDRESS, value: no-reply@example.test }
+      - { name: TKF_ALLOW_SANITIZE, value: "1" }
+      - { name: STORE_URL, value: stg.example.test }
+
+web:
+  image: { registry: ghcr.io, repository: ci/spree, tag: "0.0.0" }
+worker:
+  image: { registry: ghcr.io, repository: ci/spree, tag: "0.0.0" }
+migrate:
+  image: { registry: ghcr.io, repository: ci/spree, tag: "0.0.0" }
+seed:
+  image: { registry: ghcr.io, repository: ci/spree, tag: "0.0.0" }
+rake:
+  image: { registry: ghcr.io, repository: ci/spree, tag: "0.0.0" }
+storefront:
+  image: { registry: ghcr.io, repository: ci/storefront, tag: "0.0.0" }
+cms:
+  enabled: false

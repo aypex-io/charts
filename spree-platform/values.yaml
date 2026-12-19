@@ -628,6 +628,14 @@ storefront:
         command: ["sh", "-c", "sleep 10"]
 
 cms:
+  # false runs the shop without Payload. Nothing of it is then rendered: the
+  # Deployment, its route, its migrate Job, its three Secrets or the staging
+  # refresh's Payload phase.
+  #
+  # Also drop the payload entries from cnpg.databases and, on staging, from
+  # jobs.stagingRefresh.databases and .mediaSync: they need the cms-db Secret.
+  # The database itself is kept (databaseReclaimPolicy: retain).
+  enabled: true
   # Unprefixed: the namespace already isolates this release.
   fullnameOverride: cms
   <<: *nextSecurity
