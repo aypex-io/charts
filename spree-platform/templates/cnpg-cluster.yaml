@@ -80,7 +80,7 @@ spec:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true
       parameters:
-        barmanObjectName: aws-s3
+        barmanObjectName: {{ include "spree-store.ownName" (dict "ctx" . "name" "aws-s3") }}
   {{- end }}
 
   resources: {{- toYaml .Values.cnpg.resources | nindent 4 }}

@@ -12,6 +12,19 @@ customer:
 
 clusterDomain: cluster.local
 
+## Several releases in one namespace (previews). Off: one release per namespace,
+## and the objects this chart names itself keep fixed names (redis-queue,
+## typesense, gateway-to-services...). On: each of those names starts with the
+## release's, so two releases never share one. The workload subcharts take their
+## names from fullnameOverride, so an overlay that turns this on also blanks
+## web/worker/migrate/seed/rake/storefront.fullnameOverride: they are then named
+## `<release>-web` and so on, and the routes follow. ExternalSecrets and the
+## staging refresh keep the customer's names, so in a shared namespace they are
+## rendered once, outside the releases (set asmKeys.bundle and asmKeys.spreeS3
+## to ""). ci/check-preview-releases.sh renders two releases and fails on any
+## shared name.
+sharedNamespace: false
+
 ## @section Hostnames + gateway wiring
 ## All four hostnames come from the per-env overlay.
 ## `storefront` may be a single host (string) or a list of hosts for a

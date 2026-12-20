@@ -36,3 +36,9 @@ jobs:
         # namespace. Renders two and fails on any shared object name. Uses the
         # deps fetched above; yq is preinstalled on ubuntu runners.
         run: bash revue-platform/ci/check-preview-releases.sh
+      - name: Preview releases don't collide (spree-platform)
+        # The same for spree-platform with sharedNamespace on: renders two
+        # releases in one namespace and fails on any shared object name, a route
+        # or address that points outside its own release, or a preview waiting
+        # for its images that still runs something.
+        run: bash spree-platform/ci/check-preview-releases.sh

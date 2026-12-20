@@ -37,13 +37,40 @@ spree-store.aypex.io/env: {{ .Values.env | quote }}
 {{- end -}}
 
 {{/*
-Service name for a given subchart alias. Mirrors the rails/nextjs chart's
-common.names.fullname output: `<release>-<chartname>`.
+The name of an object this chart names itself (a Dragonfly instance, Typesense,
+a NetworkPolicy, the ReferenceGrant, a CNPG Database or ObjectStore).
+Unprefixed by default: one release per namespace, so the namespace already
+isolates it. With sharedNamespace, several releases share one namespace, so the
+name starts with the release's. Args: (dict "ctx" $ "name" "<name>")
 */}}
-{{- define "spree-store.subchartFullname" -}}
-{{- $release := .ctx.Release.Name -}}
-{{- $name := .alias -}}
-{{- printf "%s-%s" $release ($name | lower) | trunc 63 | trimSuffix "-" -}}
+{{- define "spree-store.ownName" -}}
+{{- if .ctx.Values.sharedNamespace -}}
+{{- printf "%s-%s" .ctx.Release.Name .name | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- .name -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+The Service name of a workload subchart (web, storefront, cms), worked out as
+the subchart's own common.names.fullname does: its fullnameOverride when set
+(`web` on a release alone in its namespace), otherwise from the release name
+(`<release>-web`, when an overlay blanks fullnameOverride in a shared namespace).
+Args: (dict "ctx" $ "alias" "web")
+*/}}
+{{- define "spree-store.workloadName" -}}
+{{- $v := index .ctx.Values .alias -}}
+{{- if $v.fullnameOverride -}}
+{{- $v.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- $name := default .alias $v.nameOverride -}}
+{{- $releaseName := regexReplaceAll "(-?[^a-z\\d\\-])+-?" (lower .ctx.Release.Name) "-" -}}
+{{- if contains $name $releaseName -}}
+{{- $releaseName | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-%s" $releaseName $name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

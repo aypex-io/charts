@@ -11,7 +11,8 @@ The operator gives each replica its own PVC and handles master election, so the
 constraint disappears rather than being worked around.
 
 Service names are pinned via serviceSpec.name so the in-cluster URLs the app
-already uses (redis://redis-queue:6379/0 etc.) keep working unchanged.
+already uses (redis://redis-queue:6379/0 etc.) keep working unchanged. With
+sharedNamespace they start with the release's name (<release>-redis-queue).
 */}}
 {{- $ns := include "spree-store.namespace" . }}
 
@@ -28,7 +29,7 @@ draining-node behaviour wedged a Talos node for 90 minutes on 2026-08-02.
 apiVersion: dragonflydb.io/v1alpha1
 kind: Dragonfly
 metadata:
-  name: redis-queue
+  name: {{ include "spree-store.ownName" (dict "ctx" . "name" "redis-queue") }}
   namespace: {{ $ns }}
   labels: {{- include "spree-store.labels" . | nindent 4 }}
     app.kubernetes.io/component: redis-queue
@@ -36,7 +37,7 @@ spec:
   image: {{ .Values.redisQueue.image.registry }}/{{ .Values.redisQueue.image.repository }}:{{ .Values.redisQueue.image.tag }}
   replicas: {{ .Values.redisQueue.replicaCount }}
   serviceSpec:
-    name: redis-queue
+    name: {{ include "spree-store.ownName" (dict "ctx" . "name" "redis-queue") }}
   {{- /*
   Prometheus scrape. The metrics endpoint is on the ADMIN port, not 6379: the
   operator sets --primary_port_http_enabled=false, so there is no HTTP (and no
@@ -88,7 +89,7 @@ spec:
         - topologyKey: kubernetes.io/hostname
           labelSelector:
             matchLabels:
-              app: redis-queue
+              app: {{ include "spree-store.ownName" (dict "ctx" . "name" "redis-queue") }}
   pdb:
     maxUnavailable: 1
   {{- end }}
@@ -104,7 +105,7 @@ cache would only add restore time. Nothing is lost when this restarts.
 apiVersion: dragonflydb.io/v1alpha1
 kind: Dragonfly
 metadata:
-  name: redis-cache
+  name: {{ include "spree-store.ownName" (dict "ctx" . "name" "redis-cache") }}
   namespace: {{ $ns }}
   labels: {{- include "spree-store.labels" . | nindent 4 }}
     app.kubernetes.io/component: redis-cache
@@ -112,7 +113,7 @@ spec:
   image: {{ .Values.redisCache.image.registry }}/{{ .Values.redisCache.image.repository }}:{{ .Values.redisCache.image.tag }}
   replicas: {{ .Values.redisCache.replicaCount }}
   serviceSpec:
-    name: redis-cache
+    name: {{ include "spree-store.ownName" (dict "ctx" . "name" "redis-cache") }}
   {{- /*
   Prometheus scrape. The metrics endpoint is on the ADMIN port, not 6379: the
   operator sets --primary_port_http_enabled=false, so there is no HTTP (and no
@@ -149,7 +150,7 @@ cannot drop pub/sub traffic.
 apiVersion: dragonflydb.io/v1alpha1
 kind: Dragonfly
 metadata:
-  name: redis-cable
+  name: {{ include "spree-store.ownName" (dict "ctx" . "name" "redis-cable") }}
   namespace: {{ $ns }}
   labels: {{- include "spree-store.labels" . | nindent 4 }}
     app.kubernetes.io/component: redis-cable
@@ -157,7 +158,7 @@ spec:
   image: {{ .Values.redisCable.image.registry }}/{{ .Values.redisCable.image.repository }}:{{ .Values.redisCable.image.tag }}
   replicas: {{ .Values.redisCable.replicaCount }}
   serviceSpec:
-    name: redis-cable
+    name: {{ include "spree-store.ownName" (dict "ctx" . "name" "redis-cable") }}
   {{- /*
   Prometheus scrape. The metrics endpoint is on the ADMIN port, not 6379: the
   operator sets --primary_port_http_enabled=false, so there is no HTTP (and no

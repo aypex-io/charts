@@ -4,7 +4,7 @@
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
 metadata:
-  name: gateway-to-services
+  name: {{ include "spree-store.ownName" (dict "ctx" . "name" "gateway-to-services") }}
   namespace: {{ include "spree-store.namespace" . }}
   labels: {{- include "spree-store.labels" . | nindent 4 }}
 spec:

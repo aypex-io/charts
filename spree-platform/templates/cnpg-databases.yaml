@@ -10,7 +10,7 @@ idempotent, doesn't depend on initdb's one-shot postInitSQL.
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:
-  name: {{ $db.name }}
+  name: {{ include "spree-store.ownName" (dict "ctx" $ "name" $db.name) }}
   namespace: {{ include "spree-store.namespace" $ }}
   labels: {{- include "spree-store.labels" $ | nindent 4 }}
 spec:
