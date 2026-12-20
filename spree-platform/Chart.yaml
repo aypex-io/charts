@@ -12,26 +12,32 @@ dependencies:
     version: 0.2.2
     alias: web
     repository: oci://ghcr.io/aypex-io/charts
+    condition: web.enabled
   - name: rails-server
     version: 0.2.2
     alias: worker
     repository: oci://ghcr.io/aypex-io/charts
+    condition: worker.enabled
   - name: rails-task
     version: 0.1.2
     alias: migrate
     repository: oci://ghcr.io/aypex-io/charts
+    condition: migrate.enabled
   - name: rails-task
     version: 0.1.2
     alias: seed
     repository: oci://ghcr.io/aypex-io/charts
+    condition: seed.enabled
   - name: rails-task
     version: 0.1.2
     alias: rake
     repository: oci://ghcr.io/aypex-io/charts
+    condition: rake.enabled
   - name: nextjs
     version: 0.1.6
     alias: storefront
     repository: oci://ghcr.io/aypex-io/charts
+    condition: storefront.enabled
   - name: nextjs
     version: 0.1.6
     alias: cms
