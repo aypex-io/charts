@@ -11,6 +11,9 @@ spec:
   instances: {{ .Values.cnpg.pooler.instances }}
   type: rw
   pgbouncer:
+    {{- with .Values.cnpg.pooler.image }}
+    image: {{ . }}
+    {{- end }}
     poolMode: transaction
     parameters:
       max_client_conn: {{ .Values.cnpg.pooler.maxClientConn | quote }}
