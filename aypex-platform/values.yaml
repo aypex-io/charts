@@ -93,7 +93,7 @@ dragonfly:
   image:
     registry: ghcr.io
     repository: dragonflydb/dragonfly
-    tag: v2.2.0
+    tag: v2.2.1
 
   ## Access NetworkPolicy for every Dragonfly instance in the release
   ## (templates/dragonfly-access-networkpolicy.yaml): 6379 from any pod in the
@@ -174,7 +174,7 @@ redisQueue:
   image:
     registry: ghcr.io
     repository: dragonflydb/dragonfly
-    tag: v2.2.0
+    tag: v2.2.1
   persistence:
     storageClass: ceph-block
     size: 2Gi
@@ -191,7 +191,7 @@ redisCache:
   image:
     registry: ghcr.io
     repository: dragonflydb/dragonfly
-    tag: v2.2.0
+    tag: v2.2.1
   resources: {}
 
 ## @section ExternalSecrets
