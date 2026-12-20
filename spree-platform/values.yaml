@@ -25,6 +25,20 @@ clusterDomain: cluster.local
 ## shared name.
 sharedNamespace: false
 
+## Deleting a preview's leftover disks. Off by default. The Redis queue
+## (Dragonfly) and search (Typesense) keep their disks when they are deleted:
+## their operators give the disks no owner, so deleting the release leaves them.
+## On: after Argo CD has deleted the release, it runs a short Job (a PostDelete
+## hook, plus Helm's post-delete) that deletes the disks of this release's
+## redis-queue, redis-cache, redis-cable and typesense, and nothing else. It needs
+## sharedNamespace: it is for previews, which come and go, never for a shop whose
+## data must outlive its release. If the Job fails, Argo CD keeps the App, marked
+## as deleting, until it succeeds or someone removes it by hand.
+deleteDisksAfterRelease:
+  enabled: false
+  # kubectl, pinned by digest. Also used by Kargo's Freight sweeper.
+  image: docker.io/alpine/k8s:1.36.5@sha256:094adf64cdc4827377cdbe7ea5747472ce115f9fbc64a4e35970ec66777f9a00
+
 ## @section Hostnames + gateway wiring
 ## All four hostnames come from the per-env overlay.
 ## `storefront` may be a single host (string) or a list of hosts for a

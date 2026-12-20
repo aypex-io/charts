@@ -1,0 +1,112 @@
+{{- if .Values.deleteDisksAfterRelease.enabled }}
+{{- /*
+Deletes the disks a preview leaves behind, once Argo CD has deleted the release
+(see deleteDisksAfterRelease in values.yaml). The Redis queue and search keep their
+disks: their operators make them from StatefulSet templates that retain them, and
+give them no owner. They carry an `app` label naming their instance, so the Job
+deletes exactly this release's: <release>-redis-queue (and the two other Redis
+instances, should they ever have disks) and <release>-typesense-sts.
+
+Every object is a hook, made only after the release is gone and deleted once the
+Job succeeds. Argo CD creates PostDelete hooks together, so the Job retries until
+its permissions exist.
+*/}}
+{{- $name := include "spree-store.ownName" (dict "ctx" . "name" "delete-disks") }}
+{{- $ns := include "spree-store.namespace" . }}
+{{- $apps := list }}
+{{- range $instance := list "redis-queue" "redis-cache" "redis-cable" }}
+{{- $apps = append $apps (include "spree-store.ownName" (dict "ctx" $ "name" $instance)) }}
+{{- end }}
+{{- $apps = append $apps (printf "%s-sts" (include "spree-store.ownName" (dict "ctx" . "name" "typesense"))) }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels: {{- include "spree-store.labels" . | nindent 4 }}
+  annotations: {{- include "spree-store.deleteDisksHook" . | nindent 4 }}
+    helm.sh/hook-weight: "-1"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels: {{- include "spree-store.labels" . | nindent 4 }}
+  annotations: {{- include "spree-store.deleteDisksHook" . | nindent 4 }}
+    helm.sh/hook-weight: "-1"
+rules:
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [list, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels: {{- include "spree-store.labels" . | nindent 4 }}
+  annotations: {{- include "spree-store.deleteDisksHook" . | nindent 4 }}
+    helm.sh/hook-weight: "-1"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $ns }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels: {{- include "spree-store.labels" . | nindent 4 }}
+  annotations: {{- include "spree-store.deleteDisksHook" . | nindent 4 }}
+spec:
+  backoffLimit: 6
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels: {{- include "spree-store.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $name }}
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: delete-disks
+          image: {{ .Values.deleteDisksAfterRelease.image }}
+          env:
+            - name: HOME
+              value: /tmp
+          command: ["bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              kubectl -n {{ $ns }} delete persistentvolumeclaims --wait=false \
+                -l 'app in ({{ join "," $apps }})'
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

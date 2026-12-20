@@ -2,3 +2,6 @@
 {{- if and .Values.fill.enabled (not .Values.fill.command) }}
 {{- fail "fill: fill.enabled is on but fill.command is empty. The overlay that turns fill on gives its command." }}
 {{- end }}
+{{- if and .Values.deleteDisksAfterRelease.enabled (not .Values.sharedNamespace) }}
+{{- fail "deleteDisksAfterRelease is for previews and needs sharedNamespace. It deletes disks once the release is gone, so never turn it on for a shop whose data matters." }}
+{{- end }}

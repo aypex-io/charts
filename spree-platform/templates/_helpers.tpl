@@ -168,3 +168,15 @@ spec:
         property: {{ . }}
     {{- end }}
 {{- end -}}
+
+{{/*
+Annotations that make an object run only after the release is deleted, and go once
+it has done its work (templates/delete-disks.yaml). Argo CD reads the first pair,
+plain Helm the second.
+*/}}
+{{- define "spree-store.deleteDisksHook" -}}
+argocd.argoproj.io/hook: PostDelete
+argocd.argoproj.io/hook-delete-policy: HookSucceeded
+helm.sh/hook: post-delete
+helm.sh/hook-delete-policy: hook-succeeded
+{{- end }}

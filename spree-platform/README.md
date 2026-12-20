@@ -90,6 +90,17 @@ leaves the seeds' defaults half made. So the overlay must also make `migrate`
 wait until Redis answers, for instance with an init container (`initContainers`).
 A release that doesn't set `migrate.argocd.hook` renders as before.
 
+**Deleting a preview's leftover disks:** the Redis queue and search keep their
+disks when they are deleted, because their operators give the disks no owner.
+`deleteDisksAfterRelease.enabled: true` adds a Job that Argo CD runs after it has
+deleted the release (a PostDelete hook; plain Helm runs it as post-delete). It
+deletes the disks labelled with this release's `redis-queue`, `redis-cache`,
+`redis-cable` and `typesense` instances, and nothing else, with a Role that may
+only list and delete disks. Off by default, and the chart refuses to render it
+without `sharedNamespace`: it is for previews, never for a shop whose data must
+outlive its release. If the Job fails, Argo CD keeps the App, marked as deleting,
+until it succeeds.
+
 The `redis-queue` / `redis-cache` / `redis-cable` Dragonfly instances and the
 CNPG cluster are defined directly in this chart's `templates/`.
 

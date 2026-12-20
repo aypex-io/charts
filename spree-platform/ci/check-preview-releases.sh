@@ -69,7 +69,10 @@ off="${out}/pr-off.yaml"
 render shop-pr-3 3 --set web.enabled=false --set worker.enabled=false \
   --set migrate.enabled=false --set seed.enabled=false --set rake.enabled=false \
   --set fill.enabled=false --set storefront.enabled=false > "$off"
-pulls=$(yq ea '[select(.spec.template.spec.containers or .spec.jobTemplate)] | length' "$off")
+# The Job that deletes disks after the release is gone doesn't count: it runs
+# only then.
+pulls=$(yq ea '[select((.spec.template.spec.containers or .spec.jobTemplate)
+  and .metadata.annotations["argocd.argoproj.io/hook"] != "PostDelete")] | length' "$off")
 [ "$pulls" = 0 ] || fail "switched-off preview still renders ${pulls} pod-running objects"
 clusters=$(yq ea '[select(.kind == "Cluster")] | length' "$off")
 [ "$clusters" = 1 ] || fail "switched-off preview renders ${clusters} CNPG Clusters, want 1"
@@ -116,6 +119,30 @@ cmd=$(yq e "select($(job fill)) | .spec.template.spec.containers[0].command | jo
 # (h) fill switched on without a command doesn't render.
 if render shop-pr-5 5 --set-json 'fill.command=[]' > /dev/null 2>&1; then
   fail "fill rendered with no command"
+fi
+
+# (i) Deleting the release also deletes its leftover disks, and no one else's:
+# every object of that step runs only after the release is deleted, its Job names
+# exactly this release's Redis and search instances, and it may only list and
+# delete disks.
+for n in 1 2; do
+  f="${out}/pr-${n}.yaml"
+  dd="shop-pr-${n}-delete-disks"
+  hooks=$(yq e "select(.metadata.name == \"${dd}\") | .metadata.annotations[\"argocd.argoproj.io/hook\"]" "$f" | grep -v '^---$' | sort -u)
+  [ "$hooks" = PostDelete ] || fail "shop-pr-${n}: the disk clean-up isn't only PostDelete hooks (got '${hooks}')"
+  kinds=$(yq e "select(.metadata.name == \"${dd}\") | .kind" "$f" | grep -v '^---$' | sort | tr '\n' ' ')
+  [ "$kinds" = "Job Role RoleBinding ServiceAccount " ] || fail "shop-pr-${n}: the disk clean-up renders '${kinds}'"
+  sel=$(yq e "select(.kind == \"Job\" and .metadata.name == \"${dd}\") | .spec.template.spec.containers[0].args[0]" "$f" | grep -o "app in ([^)]*)")
+  want="app in (shop-pr-${n}-redis-queue,shop-pr-${n}-redis-cache,shop-pr-${n}-redis-cable,shop-pr-${n}-typesense-sts)"
+  [ "$sel" = "$want" ] || fail "shop-pr-${n}: the disk clean-up selects '${sel}', want '${want}'"
+  rules=$(yq e -o=json -I=0 "select(.kind == \"Role\" and .metadata.name == \"${dd}\") | .rules" "$f")
+  [ "$rules" = '[{"apiGroups":[""],"resources":["persistentvolumeclaims"],"verbs":["list","delete"]}]' ] \
+    || fail "shop-pr-${n}: the disk clean-up may do more than list and delete disks: ${rules}"
+done
+
+# (j) The disk clean-up refuses to render without sharedNamespace.
+if render shop-pr-6 6 --set sharedNamespace=false > /dev/null 2>&1; then
+  fail "the disk clean-up rendered without sharedNamespace"
 fi
 
 echo "OK: two preview releases render without collisions, in order; a switched-off one runs nothing"
