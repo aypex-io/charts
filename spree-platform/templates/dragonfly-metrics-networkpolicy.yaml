@@ -37,7 +37,7 @@ dragonfly.metricsNetworkPolicy is absent. Opt in per-consumer by setting
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: dragonfly-metrics-scrape
+  name: {{ include "spree-store.ownName" (dict "ctx" . "name" "dragonfly-metrics-scrape") }}
   namespace: {{ include "spree-store.namespace" . }}
   labels: {{- include "spree-store.labels" . | nindent 4 }}
 spec:

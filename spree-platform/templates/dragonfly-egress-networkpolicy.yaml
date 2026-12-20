@@ -20,7 +20,7 @@ Egress only, so it adds to dragonfly-access and leaves the ingress rules alone.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: dragonfly-egress
+  name: {{ include "spree-store.ownName" (dict "ctx" . "name" "dragonfly-egress") }}
   namespace: {{ include "spree-store.namespace" . }}
   labels: {{- include "spree-store.labels" . | nindent 4 }}
 spec:

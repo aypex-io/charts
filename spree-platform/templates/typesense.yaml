@@ -53,11 +53,20 @@ points nowhere near DNS. TyKO builds peers as `<name>-sts-<i>.<name>-sts-svc`
 with no namespace and no cluster suffix — 33 chars here, a constant independent
 of release name and namespace. It also enforces the limit itself and fails with a
 clear error rather than producing a broken cluster.
+
+With sharedNamespace the name is `<release>-typesense`, so the peer name grows by
+twice the release name's length plus two. This chart refuses to render one that
+reaches 64 characters: a release name of up to 14 characters fits.
 */}}
+{{- $tsName := include "spree-store.ownName" (dict "ctx" . "name" "typesense") }}
+{{- $peer := printf "%s-sts-%d.%s-sts-svc" $tsName (sub (int .Values.typesense.replicaCount) 1) $tsName }}
+{{- if ge (len $peer) 64 }}
+{{- fail (printf "typesense: the peer name %s is %d characters, and Raft refuses 64 or more. Use a shorter release name." $peer (len $peer)) }}
+{{- end }}
 apiVersion: ts.opentelekomcloud.com/v1alpha1
 kind: TypesenseCluster
 metadata:
-  name: typesense
+  name: {{ $tsName }}
   namespace: {{ include "spree-store.namespace" . }}
   labels: {{- include "spree-store.labels" . | nindent 4 }}
     app.kubernetes.io/component: typesense

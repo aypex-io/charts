@@ -1,12 +1,17 @@
 {{- $ns := include "spree-store.namespace" . -}}
 {{- $release := .Release.Name -}}
+{{- $web := include "spree-store.workloadName" (dict "ctx" . "alias" "web") -}}
+{{- $storefront := include "spree-store.workloadName" (dict "ctx" . "alias" "storefront") -}}
+{{- $cms := include "spree-store.workloadName" (dict "ctx" . "alias" "cms") -}}
 {{- /*
 HTTPRoute NAMES keep the release prefix: these objects live in the SHARED
 gateway namespace ({{ .Values.gateway.namespace }}), where every customer and
 env coexist, so `tkf-stg-admin` and `sts-stg-admin` must not collide.
 
-Their backendRefs point INTO the per-customer namespace, where the namespace
-provides isolation, so those are unprefixed (web / storefront / cms).
+Their backendRefs point INTO the per-customer namespace, at each workload's
+Service: unprefixed (web / storefront / cms) when the release is alone in its
+namespace, `<release>-web` and so on when an overlay blanks the workloads'
+fullnameOverride to share one (see sharedNamespace in values.yaml).
 
 Each route exists only while the workload behind it is switched on. An
 environment waiting for its images (every workload off) then has no routes:
@@ -35,7 +40,7 @@ spec:
     - {{ .Values.hostnames.admin | quote }}
   rules:
     - backendRefs:
-        - name: web
+        - name: {{ $web }}
           namespace: {{ $ns }}
           port: 80
 ---
@@ -75,7 +80,7 @@ spec:
             type: PathPrefix
             value: /up
       backendRefs:
-        - name: web
+        - name: {{ $web }}
           namespace: {{ $ns }}
           port: 80
 {{- end }}
@@ -121,12 +126,12 @@ spec:
             type: PathPrefix
             value: /assets
       backendRefs:
-        - name: web
+        - name: {{ $web }}
           namespace: {{ $ns }}
           port: 80
     {{- end }}
     - backendRefs:
-        - name: storefront
+        - name: {{ $storefront }}
           namespace: {{ $ns }}
           port: 80
 {{- end }}
@@ -162,7 +167,7 @@ spec:
             type: PathPrefix
             value: /_next
       backendRefs:
-        - name: cms
+        - name: {{ $cms }}
           namespace: {{ $ns }}
           port: 80
 {{- end }}

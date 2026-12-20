@@ -1,0 +1,112 @@
+# CI render fixture: one per-PR preview release, as a deployment repo's preview
+# overlay plus its ApplicationSet would render it. Every preview shares one
+# namespace (shop-preview here), so everything a release renders must be named
+# after it. ci/check-preview-releases.sh renders two of these and fails on any
+# shared name. The per-PR values (release name, hostnames, cnpg.name, database
+# hosts) come from that script; the ones below let this file render on its own.
+customer:
+  slug: shop
+env: preview
+sharedNamespace: true
+
+hostnames:
+  admin: preview-0.shop.example.test
+  api: preview-0-api.shop.example.test
+  storefront:
+    - preview-0.shop-a.example.test
+    - preview-0.shop-b.example.test
+publicURL:
+  admin: https://preview-0.shop.example.test
+  api: https://preview-0-api.shop.example.test
+  storefront: https://preview-0.shop-a.example.test
+gateway:
+  sectionNames:
+    fitness: [wildcard-shop-example-test-https]
+    storefront: [wildcard-shop-a-example-test-https, wildcard-shop-b-example-test-https]
+
+# Small and throwaway: no backups. The second database is there so the check
+# also covers the name of a CNPG Database object.
+cnpg:
+  name: shop-pr-0-db
+  instances: 1
+  storageSize: 2Gi
+  walStorageSize: 1Gi
+  databases:
+    - name: spree
+      owner: spree
+      passwordSecret: shop-spree-db
+    - name: extra
+      owner: extra
+      passwordSecret: shop-extra-db
+  scheduledBackup:
+    enabled: false
+  objectStore:
+    enabled: false
+
+# No ExternalSecrets of its own: every preview shares one set, rendered once
+# outside the releases.
+externalSecrets:
+  asmKeys:
+    bundle: ""
+    spreeS3: ""
+
+# All three Dragonfly instances are on by default; this adds the third policy.
+dragonfly:
+  metricsNetworkPolicy:
+    enabled: true
+
+typesense:
+  enabled: true
+  replicaCount: 1
+
+cms:
+  enabled: false
+
+images:
+  spree: "pr-0-0"
+  storefront: "pr-0-0"
+
+# Blank fullnameOverride: each workload is then named <release>-web and so on.
+# Addresses of the release's own services are written with the release name,
+# which the subcharts' tpl fills in.
+_previewEnv: &previewEnv
+  - name: REDIS_URL
+    value: "redis://{{ .Release.Name }}-redis-queue:6379/0"
+  - name: REDIS_CACHE_URL
+    value: "redis://{{ .Release.Name }}-redis-cache:6379/1"
+  - name: CABLE_REDIS_URL
+    value: "redis://{{ .Release.Name }}-redis-cable:6379/0"
+  - name: TYPESENSE_URL
+    value: "http://{{ .Release.Name }}-typesense-svc:8108"
+
+web:
+  fullnameOverride: ""
+  image: { registry: ghcr.io, repository: ci/spree, tag: "pr-0-0" }
+  database: { host: shop-pr-0-db-rw }
+  extraEnvVars: *previewEnv
+worker:
+  fullnameOverride: ""
+  image: { registry: ghcr.io, repository: ci/spree, tag: "pr-0-0" }
+  database: { host: shop-pr-0-db-rw }
+  extraEnvVars: *previewEnv
+migrate:
+  fullnameOverride: ""
+  image: { registry: ghcr.io, repository: ci/spree, tag: "pr-0-0" }
+  database: { host: shop-pr-0-db-rw }
+seed:
+  fullnameOverride: ""
+  image: { registry: ghcr.io, repository: ci/spree, tag: "pr-0-0" }
+  database: { host: shop-pr-0-db-rw }
+rake:
+  fullnameOverride: ""
+  image: { registry: ghcr.io, repository: ci/spree, tag: "pr-0-0" }
+  database: { host: shop-pr-0-db-rw }
+  extraEnvVars: *previewEnv
+storefront:
+  fullnameOverride: ""
+  image: { registry: ghcr.io, repository: ci/storefront, tag: "pr-0-0" }
+  extraEnvVars:
+    - name: SPREE_API_URL
+      value: "http://{{ .Release.Name }}-web"
+    - name: REDIS_URL
+      value: "redis://{{ .Release.Name }}-redis-cache:6379/0"
