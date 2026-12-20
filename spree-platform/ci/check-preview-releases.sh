@@ -4,7 +4,8 @@
 # ci/preview-values.yaml and fail if any object would collide, if a release
 # renders its own ExternalSecrets, or if a route or an app's address points at
 # something its own release doesn't render. Then check that a preview waiting for
-# its images runs nothing, and that Typesense's peer-name guard holds.
+# its images runs nothing, that a sync runs migrate, seed and fill before the
+# apps, and that Typesense's peer-name guard holds.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -67,7 +68,7 @@ done
 off="${out}/pr-off.yaml"
 render shop-pr-3 3 --set web.enabled=false --set worker.enabled=false \
   --set migrate.enabled=false --set seed.enabled=false --set rake.enabled=false \
-  --set storefront.enabled=false > "$off"
+  --set fill.enabled=false --set storefront.enabled=false > "$off"
 pulls=$(yq ea '[select(.spec.template.spec.containers or .spec.jobTemplate)] | length' "$off")
 [ "$pulls" = 0 ] || fail "switched-off preview still renders ${pulls} pod-running objects"
 clusters=$(yq ea '[select(.kind == "Cluster")] | length' "$off")
@@ -82,4 +83,39 @@ if render shop-chart-1234 4 > /dev/null 2>&1; then
   fail "a 15-character release name rendered: Typesense's peer names would be too long"
 fi
 
-echo "OK: two preview releases render without collisions; a switched-off one runs nothing"
+# (g) The order of a sync: the database, caches and search first, then migrate,
+# seed (level 1) and fill as Argo CD Sync hooks in that order, then the apps
+# (wave 0), then rake (the search index) as a PostSync hook after them.
+f="${out}/pr-1.yaml"
+wave() { yq e "select(${1}) | .metadata.annotations[\"argocd.argoproj.io/sync-wave\"] // \"0\"" "$f" | grep -v '^---$'; }
+job() { printf '.kind == "Job" and (.metadata.name | test("^shop-pr-1-%s-"))' "$1"; }
+cluster=$(wave '.kind == "Cluster"')
+migrate=$(wave "$(job migrate)"); seed=$(wave "$(job seed)"); fill=$(wave "$(job fill)")
+[ "$cluster" -lt "$migrate" ] && [ "$migrate" -lt "$seed" ] && [ "$seed" -lt "$fill" ] && [ "$fill" -lt 0 ] \
+  || fail "want Cluster < migrate < seed < fill < 0, got ${cluster} ${migrate} ${seed} ${fill}"
+for w in $(wave '.kind == "Pooler" or .kind == "Database"'); do
+  [ "$w" -lt "$migrate" ] || fail "a Pooler or Database is in wave ${w}, not before migrate (${migrate})"
+done
+# The Jobs need Redis, and Argo CD can't tell when a Dragonfly is ready: it must
+# start no later than the Cluster, so that it comes up while Argo CD waits for it.
+for w in $(wave '.kind == "Dragonfly" or .kind == "TypesenseCluster" or .kind == "NetworkPolicy"'); do
+  [ "$w" -le "$cluster" ] || fail "a Dragonfly, Typesense or NetworkPolicy is in wave ${w}, after the Cluster (${cluster})"
+done
+for w in $(wave '.kind == "Deployment"'); do
+  [ "$w" = 0 ] || fail "an app is in wave ${w}, want 0"
+done
+for name in migrate seed fill; do
+  hook=$(yq e "select($(job "$name")) | .metadata.annotations[\"argocd.argoproj.io/hook\"]" "$f" | grep -v '^---$')
+  [ "$hook" = Sync ] || fail "${name} is not an Argo CD Sync hook (got '${hook}')"
+done
+rake=$(yq e "select($(job rake)) | .metadata.annotations[\"helm.sh/hook\"]" "$f" | grep -v '^---$')
+[[ "$rake" == *post-install* ]] || fail "rake is not a post-install hook (got '${rake}'), so it would not run after the apps"
+cmd=$(yq e "select($(job fill)) | .spec.template.spec.containers[0].command | join(\" \")" "$f" | grep -v '^---$')
+[ "$cmd" = "sh -c bundle exec rails shop:fill" ] || fail "fill runs '${cmd}', not the overlay's command"
+
+# (h) fill switched on without a command doesn't render.
+if render shop-pr-5 5 --set-json 'fill.command=[]' > /dev/null 2>&1; then
+  fail "fill rendered with no command"
+fi
+
+echo "OK: two preview releases render without collisions, in order; a switched-off one runs nothing"

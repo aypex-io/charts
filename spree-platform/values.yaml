@@ -586,6 +586,24 @@ worker:
     failureThreshold: 3
   resourcesPreset: none
 
+## Migrating before the apps start. By default migrate, seed and rake are Helm
+## hooks, which Argo CD runs after the new pods (PostSync). An overlay can make
+## migrate an Argo CD Sync hook in an early wave instead, as revue-platform does:
+##   migrate: {hook: "", argocd: {hook: Sync, syncWave: "-5"}}
+##   seed:    {hook: "", argocd: {hook: Sync, syncWave: "-4"}}
+##   fill:    {hook: "", argocd: {hook: Sync, syncWave: "-3"}}
+## The apps (wave 0) then start only once those have finished, and rake stays
+## a PostSync hook after them. While migrate.argocd.hook is set, the chart puts
+## what those Jobs use in earlier waves: the CNPG ObjectStore (-9); the Cluster,
+## the Dragonfly instances, their policies and Typesense (-8); the Pooler and
+## Databases (-7). The Jobs need Redis: on a new database db:prepare runs the
+## seeds, which queue Sidekiq jobs. Argo CD has no health check for Dragonfly or
+## Typesense, so it can't wait for them. They start in the Cluster's wave, while
+## Argo CD waits about a minute for the Cluster, but nothing guarantees they are
+## ready in time, and a retry is no fallback: when the first db:prepare on a new
+## database fails partway, the retry leaves the seeds' defaults half made. So the
+## overlay must also make migrate wait until Redis answers, for instance with an
+## init container.
 migrate:
   enabled: true   # see the workload switches note above web
   # Unprefixed: the namespace already isolates this release.
@@ -625,6 +643,25 @@ rake:
   # with an address that will NEVER resolve again — is fixed separately by
   # hashing extraEnvVars into the Job name; see rails-task 0.1.2.)
   backoffLimit: 3
+  resourcesPreset: none
+
+# A second seeding step, for an environment filled with more than db:seed (a
+# preview: its real shop settings and made-up test data). OFF by default and
+# never on in production. The overlay that turns it on gives its command: the
+# chart names no tasks of its own. A Helm hook by default, after seed (0) and
+# before rake (5), and every sync runs it, so the command must be safe to run
+# again. An overlay that runs migrate before the apps (migrate.argocd.hook, see
+# below) makes it an Argo CD Sync hook after seed instead.
+fill:
+  enabled: false
+  # Unprefixed: the namespace already isolates this release.
+  fullnameOverride: fill
+  <<: *railsSecurity
+  command: []      # the overlay's, e.g. [sh, -c, "bundle exec rails <tasks>"]
+  hook: post-install,post-upgrade
+  hookWeight: "3"
+  hookDeletePolicy: before-hook-creation
+  backoffLimit: 1
   resourcesPreset: none
 
 storefront:

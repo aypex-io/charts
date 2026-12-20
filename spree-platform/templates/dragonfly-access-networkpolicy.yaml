@@ -28,6 +28,7 @@ metadata:
   name: {{ include "spree-store.ownName" (dict "ctx" . "name" "dragonfly-access") }}
   namespace: {{ include "spree-store.namespace" . }}
   labels: {{- include "spree-store.labels" . | nindent 4 }}
+{{- include "spree-store.migrateFirstWave" (dict "ctx" . "wave" "-8") }}
 spec:
   podSelector:
     matchLabels:

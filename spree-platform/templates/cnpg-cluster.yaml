@@ -4,6 +4,7 @@ metadata:
   name: {{ .Values.cnpg.name }}
   namespace: {{ include "spree-store.namespace" . }}
   labels: {{- include "spree-store.labels" . | nindent 4 }}
+{{- include "spree-store.migrateFirstWave" (dict "ctx" . "wave" "-8") }}
 spec:
   instances: {{ .Values.cnpg.instances }}
   imageName: {{ .Values.cnpg.imageName }}

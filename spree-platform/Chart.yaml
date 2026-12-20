@@ -2,7 +2,7 @@ apiVersion: v2
 name: spree-platform
 description: Aypex Spree commerce platform umbrella — Spree backend (rails) + Next.js storefront + optional Payload CMS (nextjs) on a single CNPG cluster + dedicated Dragonfly instances (redis-queue / redis-cache / redis-cable) per env. Multi-tenant; consumed by gitops with per-customer overlays.
 type: application
-version: 1.4.2
+version: 1.5.0
 appVersion: "1.0.0"
 dependencies:
   - name: common
@@ -19,20 +19,27 @@ dependencies:
     repository: oci://ghcr.io/aypex-io/charts
     condition: worker.enabled
   - name: rails-task
-    version: 0.1.2
+    version: 0.1.4
     alias: migrate
     repository: oci://ghcr.io/aypex-io/charts
     condition: migrate.enabled
   - name: rails-task
-    version: 0.1.2
+    version: 0.1.4
     alias: seed
     repository: oci://ghcr.io/aypex-io/charts
     condition: seed.enabled
   - name: rails-task
-    version: 0.1.2
+    version: 0.1.4
     alias: rake
     repository: oci://ghcr.io/aypex-io/charts
     condition: rake.enabled
+  # A second seeding step, for environments filled with more than db:seed
+  # (previews). Off by default, and its command comes from the overlay.
+  - name: rails-task
+    version: 0.1.4
+    alias: fill
+    repository: oci://ghcr.io/aypex-io/charts
+    condition: fill.enabled
   - name: nextjs
     version: 0.1.6
     alias: storefront

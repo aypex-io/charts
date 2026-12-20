@@ -1,0 +1,4 @@
+{{- /* Renders nothing: it only stops a release whose values can't work. */ -}}
+{{- if and .Values.fill.enabled (not .Values.fill.command) }}
+{{- fail "fill: fill.enabled is on but fill.command is empty. The overlay that turns fill on gives its command." }}
+{{- end }}

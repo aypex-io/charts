@@ -70,6 +70,7 @@ metadata:
   namespace: {{ include "spree-store.namespace" . }}
   labels: {{- include "spree-store.labels" . | nindent 4 }}
     app.kubernetes.io/component: typesense
+{{- include "spree-store.migrateFirstWave" (dict "ctx" . "wave" "-8") }}
 spec:
   image: {{ .Values.typesense.image.registry }}/{{ .Values.typesense.image.repository }}:{{ .Values.typesense.image.tag }}
   {{- /* Raft sizes: the CRD accepts only 1, 3, 5 or 7. */}}
