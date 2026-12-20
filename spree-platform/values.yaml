@@ -97,6 +97,10 @@ cnpg:
     instances: 1
     maxClientConn: "200"
     defaultPoolSize: "10"
+    # Pinned by dated tag + digest, like imageName above: PgBouncer security
+    # releases can come out before the operator's default image moves. Set to ""
+    # to follow the operator's default.
+    image: ghcr.io/cloudnative-pg/pgbouncer:1.26.2-202612161030-trixie@sha256:8f0205cc5aa3d5ee98a28183f41459a4d47cf83c7fa1a9b93ee19734d5c3e18d
 
   scheduledBackup:
     enabled: false
