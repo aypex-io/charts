@@ -89,14 +89,29 @@ worker:
   image: { registry: ghcr.io, repository: ci/spree, tag: "pr-0-0" }
   database: { host: shop-pr-0-db-rw }
   extraEnvVars: *previewEnv
+# Migrate, seed and fill before the apps start, as Argo CD Sync hooks in waves
+# -5, -4 and -3. The apps are in wave 0, and rake stays a PostSync hook after them.
 migrate:
   fullnameOverride: ""
   image: { registry: ghcr.io, repository: ci/spree, tag: "pr-0-0" }
   database: { host: shop-pr-0-db-rw }
+  hook: ""
+  argocd: { hook: Sync, syncWave: "-5" }
 seed:
   fullnameOverride: ""
   image: { registry: ghcr.io, repository: ci/spree, tag: "pr-0-0" }
   database: { host: shop-pr-0-db-rw }
+  hook: ""
+  argocd: { hook: Sync, syncWave: "-4" }
+fill:
+  enabled: true
+  fullnameOverride: ""
+  image: { registry: ghcr.io, repository: ci/spree, tag: "pr-0-0" }
+  database: { host: shop-pr-0-db-rw }
+  command: [sh, -c, "bundle exec rails shop:fill"]
+  hook: ""
+  argocd: { hook: Sync, syncWave: "-3" }
+  extraEnvVars: *previewEnv
 rake:
   fullnameOverride: ""
   image: { registry: ghcr.io, repository: ci/spree, tag: "pr-0-0" }

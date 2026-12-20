@@ -33,6 +33,7 @@ metadata:
   namespace: {{ $ns }}
   labels: {{- include "spree-store.labels" . | nindent 4 }}
     app.kubernetes.io/component: redis-queue
+{{- include "spree-store.migrateFirstWave" (dict "ctx" . "wave" "-8") }}
 spec:
   image: {{ .Values.redisQueue.image.registry }}/{{ .Values.redisQueue.image.repository }}:{{ .Values.redisQueue.image.tag }}
   replicas: {{ .Values.redisQueue.replicaCount }}
@@ -109,6 +110,7 @@ metadata:
   namespace: {{ $ns }}
   labels: {{- include "spree-store.labels" . | nindent 4 }}
     app.kubernetes.io/component: redis-cache
+{{- include "spree-store.migrateFirstWave" (dict "ctx" . "wave" "-8") }}
 spec:
   image: {{ .Values.redisCache.image.registry }}/{{ .Values.redisCache.image.repository }}:{{ .Values.redisCache.image.tag }}
   replicas: {{ .Values.redisCache.replicaCount }}
@@ -154,6 +156,7 @@ metadata:
   namespace: {{ $ns }}
   labels: {{- include "spree-store.labels" . | nindent 4 }}
     app.kubernetes.io/component: redis-cable
+{{- include "spree-store.migrateFirstWave" (dict "ctx" . "wave" "-8") }}
 spec:
   image: {{ .Values.redisCable.image.registry }}/{{ .Values.redisCable.image.repository }}:{{ .Values.redisCable.image.tag }}
   replicas: {{ .Values.redisCable.replicaCount }}

@@ -52,6 +52,27 @@ name starts with the release's. Args: (dict "ctx" $ "name" "<name>")
 {{- end -}}
 
 {{/*
+Whether migrate runs before the apps: the overlay made it an Argo CD Sync hook
+(migrate.argocd.hook). See the note above migrate in values.yaml.
+*/}}
+{{- define "spree-store.migrateFirst" -}}
+{{- if dig "argocd" "hook" "" .Values.migrate -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+An Argo CD sync-wave annotation for an object the migrate, seed and fill Jobs
+need, only while migrate runs before the apps; nothing otherwise, so a release
+that doesn't renders exactly as before. Put it on the line before `spec:`.
+Args: (dict "ctx" $ "wave" "-7")
+*/}}
+{{- define "spree-store.migrateFirstWave" -}}
+{{- if include "spree-store.migrateFirst" .ctx }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ .wave | quote }}
+{{- end -}}
+{{- end -}}
+
+{{/*
 The Service name of a workload subchart (web, storefront, cms), worked out as
 the subchart's own common.names.fullname does: its fullnameOverride when set
 (`web` on a release alone in its namespace), otherwise from the release name

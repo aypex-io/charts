@@ -5,6 +5,7 @@ metadata:
   name: {{ .Values.cnpg.name }}-pooler-rw
   namespace: {{ include "spree-store.namespace" . }}
   labels: {{- include "spree-store.labels" . | nindent 4 }}
+{{- include "spree-store.migrateFirstWave" (dict "ctx" . "wave" "-7") }}
 spec:
   cluster:
     name: {{ .Values.cnpg.name }}
