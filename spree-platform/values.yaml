@@ -504,7 +504,15 @@ _nextSecurity: &nextSecurity
     seccompProfile:
       type: RuntimeDefault
 
+## Workload switches. web, worker, migrate, seed, rake and storefront are on
+## unless an overlay turns them off (production never does). An environment whose
+## images are still being built starts with all of them off, so only its database,
+## caches and search exist: the routes follow web.enabled and storefront.enabled,
+## and the ReferenceGrant goes when no route needs it. Its overlay then turns them
+## on together, with the image tags, once the images exist. So nothing starts
+## before its image exists. Turning one off on a live release deletes it.
 web:
+  enabled: true
   # Unprefixed: the namespace already isolates this release.
   fullnameOverride: web
   <<: *railsSecurity
@@ -532,6 +540,7 @@ web:
         command: ["sh", "-c", "sleep 10"]
 
 worker:
+  enabled: true   # see the workload switches note above web
   # Unprefixed: the namespace already isolates this release.
   fullnameOverride: worker
   <<: *railsSecurity
@@ -565,6 +574,7 @@ worker:
   resourcesPreset: none
 
 migrate:
+  enabled: true   # see the workload switches note above web
   # Unprefixed: the namespace already isolates this release.
   fullnameOverride: migrate
   <<: *railsSecurity
@@ -576,6 +586,7 @@ migrate:
   resourcesPreset: none
 
 seed:
+  enabled: true   # see the workload switches note above web
   # Unprefixed: the namespace already isolates this release.
   fullnameOverride: seed
   <<: *railsSecurity
@@ -587,6 +598,7 @@ seed:
   resourcesPreset: none
 
 rake:
+  enabled: true   # see the workload switches note above web
   # Unprefixed: the namespace already isolates this release.
   fullnameOverride: rake
   <<: *railsSecurity
@@ -603,6 +615,7 @@ rake:
   resourcesPreset: none
 
 storefront:
+  enabled: true   # see the workload switches note above web
   # Unprefixed: the namespace already isolates this release.
   fullnameOverride: storefront
   <<: *nextSecurity

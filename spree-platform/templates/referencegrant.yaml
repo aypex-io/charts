@@ -1,3 +1,6 @@
+{{- /* Lets the routes (gateway namespace) reach this namespace's Services. Only
+     while a route exists: see the note at the top of httproutes.yaml. */ -}}
+{{- if or .Values.web.enabled .Values.storefront.enabled .Values.cms.enabled }}
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
 metadata:
@@ -12,3 +15,4 @@ spec:
   to:
     - group: ""
       kind: Service
+{{- end }}

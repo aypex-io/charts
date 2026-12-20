@@ -7,7 +7,13 @@ env coexist, so `tkf-stg-admin` and `sts-stg-admin` must not collide.
 
 Their backendRefs point INTO the per-customer namespace, where the namespace
 provides isolation, so those are unprefixed (web / storefront / cms).
+
+Each route exists only while the workload behind it is switched on. An
+environment waiting for its images (every workload off) then has no routes:
+its hosts answer 404 instead of the gateway pointing at a Service that isn't
+there (BackendNotFound, App Degraded).
 */}}
+{{- if .Values.web.enabled }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -72,6 +78,8 @@ spec:
         - name: web
           namespace: {{ $ns }}
           port: 80
+{{- end }}
+{{- if .Values.storefront.enabled }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -99,6 +107,7 @@ spec:
     - {{ .Values.hostnames.storefront | quote }}
     {{- end }}
   rules:
+    {{- if .Values.web.enabled }}
     # Spree serves product images via Active Storage proxy URLs
     # (/rails/active_storage/...) and its asset pipeline (/assets) — Rails streams
     # them from S3. Those paths must reach the Spree backend (web), not the
@@ -115,10 +124,12 @@ spec:
         - name: web
           namespace: {{ $ns }}
           port: 80
+    {{- end }}
     - backendRefs:
         - name: storefront
           namespace: {{ $ns }}
           port: 80
+{{- end }}
 {{- if .Values.cms.enabled }}
 ---
 apiVersion: gateway.networking.k8s.io/v1

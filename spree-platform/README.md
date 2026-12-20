@@ -26,6 +26,16 @@ per-customer overlays (`customers/<slug>/{base,stg,prd}/values.yaml`).
 `cms.enabled: false` runs the shop without Payload. See the note on it in
 `values.yaml` for the database entries to drop at the same time.
 
+**Workload switches:** `web.enabled`, `worker.enabled`, `migrate.enabled`,
+`seed.enabled`, `rake.enabled` and `storefront.enabled` turn each workload on or
+off. All default to on, and a production overlay sets none of them. An environment
+whose images are still being built starts with all of them off, so only its
+database, caches and search exist. The routes follow `web.enabled` and
+`storefront.enabled`, and the ReferenceGrant goes when no route is left, so its
+hosts answer 404 instead of pointing the gateway at a Service that isn't there.
+Its overlay turns them on together, with the image tags, once the images exist.
+Turning a switch off on a live release deletes that workload.
+
 The `redis-queue` / `redis-cache` / `redis-cable` Dragonfly instances and the
 CNPG cluster are defined directly in this chart's `templates/`.
 
