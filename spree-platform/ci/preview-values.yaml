@@ -8,6 +8,8 @@ customer:
   slug: shop
 env: preview
 sharedNamespace: true
+deleteDisksAfterRelease:
+  enabled: true
 
 hostnames:
   admin: preview-0.shop.example.test
