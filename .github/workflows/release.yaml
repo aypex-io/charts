@@ -9,6 +9,7 @@ on:
       - "spree-platform-v*"
       - "revue-platform-v*"
       - "aypex-platform-v*"
+      - "theme-demo-v*"
 
 permissions:
   contents: read
