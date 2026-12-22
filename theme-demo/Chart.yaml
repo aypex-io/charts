@@ -1,0 +1,19 @@
+apiVersion: v2
+name: theme-demo
+description: >-
+  One public demo of an Aypex Spree theme: the theme's shop (Node), the demo
+  Spree it reads (the spree-starter image, Rails), a one-instance CNPG database
+  and a volume for product photos. One release per demo, all in
+  theme-demos-prd, deployed by gitops-aypex demos/<demo>.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+dependencies:
+  - name: rails-server
+    version: 0.2.3
+    alias: spree
+    repository: oci://ghcr.io/aypex-io/charts
+  - name: nextjs
+    version: 0.1.6
+    alias: shop
+    repository: oci://ghcr.io/aypex-io/charts

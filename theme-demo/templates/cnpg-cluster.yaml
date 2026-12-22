@@ -1,0 +1,37 @@
+{{- /*
+One instance and no backups (see values.yaml). initdb makes the database `spree`
+owned by `spree`, and CNPG writes its password and `uri` to <release>-db-app.
+Wave -5: up before Spree, which migrates it on start.
+*/ -}}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ .Release.Name }}-db
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "theme-demo.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+spec:
+  instances: {{ .Values.database.instances }}
+  imageName: {{ .Values.database.imageName }}
+  primaryUpdateStrategy: unsupervised
+  # One instance has no replica to move to, so its PDB would block every node
+  # drain.
+  enablePDB: {{ gt (int .Values.database.instances) 1 }}
+  enableSuperuserAccess: false
+  inheritedMetadata:
+    annotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/port: "9187"
+  bootstrap:
+    initdb:
+      database: spree
+      owner: spree
+  storage:
+    size: {{ .Values.database.size }}
+    storageClass: {{ .Values.database.storageClass }}
+  resources: {{- toYaml .Values.database.resources | nindent 4 }}
+  {{- with .Values.database.nodeSelector }}
+  affinity:
+    nodeSelector: {{- toYaml . | nindent 6 }}
+  {{- end }}
