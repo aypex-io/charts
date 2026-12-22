@@ -19,7 +19,7 @@ jobs:
           # public, so `helm dependency update` works before any GHCR login --
           # and a template parse error in an umbrella otherwise stays hidden
           # until someone cuts a release tag.
-          for chart in rails-server rails-task nextjs spree-platform revue-platform aypex-platform; do
+          for chart in rails-server rails-task nextjs spree-platform revue-platform aypex-platform theme-demo; do
             echo "==> $chart"
             cd "$chart"
             helm dependency update
@@ -31,6 +31,10 @@ jobs:
             done
             cd ..
           done
+      - name: The theme demo renders what the demo needs (theme-demo)
+        # Renders theme-demo as gitops-aypex demos/daylight does and checks each
+        # setting the demo depends on. Uses the deps fetched above.
+        run: bash theme-demo/ci/check.sh
       - name: Preview releases don't collide (revue-platform)
         # Every Revue preview is its own release in the shared revue-preview
         # namespace. Renders two and fails on any shared object name. Uses the

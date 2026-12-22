@@ -1,0 +1,248 @@
+## theme-demo: one public theme demo. The release name is the demo's name
+## (daylight) and prefixes every object, so several demos share theme-demos-prd.
+## gitops-aypex demos/<demo>/values.yaml sets global.hosts, the image tags (Kargo
+## rewrites spree.image.tag and shop.image.tag) and externalSecrets.keys.
+
+global:
+  ## Public hostnames, without https://. Each must sit under a gateway listener.
+  hosts:
+    shop: ""             # daylight.aypex.tech
+    spree: ""            # daylight-spree.aypex.tech: the dashboard, product photos, downloads
+
+gateway:
+  name: main
+  namespace: gateway
+  sectionName: wildcard-aypex-tech-https
+
+## Everything a route returns carries this header: a demo must not compete with
+## the shops built from the theme in search results.
+robotsTag: "noindex, nofollow"
+
+## Secrets come from one AWS Secrets Manager bundle, named by gitops. `keys`
+## names its entries; the Spree keys are shared, each demo has its own shop key.
+externalSecrets:
+  storeName: cluster-secret-store
+  storeKind: ClusterSecretStore
+  refreshInterval: 1h
+  bundle: ""           # required: the bundle's name in Secrets Manager
+  keys:
+    secretKeyBase: spree_secret_key_base
+    encryptionPrimaryKey: spree_active_record_encryption_primary_key
+    encryptionDeterministicKey: spree_active_record_encryption_deterministic_key
+    encryptionKeyDerivationSalt: spree_active_record_encryption_key_derivation_salt
+    missionControlPassword: spree_mission_control_password
+    publishableKey: ""   # e.g. daylight_spree_publishable_key
+
+## One CNPG instance, no backups: a demo's data is the sample shop, which setup
+## rebuilds, plus what visitors left, which is deleted every night. CNPG makes
+## the secret <release>-db-app, whose `uri` is Spree's DATABASE_URL.
+database:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-202611201711-standard-trixie@sha256:5827829071060876c4029650c04183e4ee562da3ebb9e88c914d67c8dc8669d6
+  storageClass: ceph-block
+  size: 5Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  nodeSelector:
+    role: applications
+
+## Product photos: Active Storage's disk service at /rails/storage. ReadWriteMany
+## so a rolling update can start the new pod while the old one still has it.
+storage:
+  storageClass: ceph-filesystem
+  size: 5Gi
+
+_security: &security
+  podSecurityContext:
+    enabled: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    fsGroupChangePolicy: OnRootMismatch
+  containerSecurityContext:
+    enabled: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    runAsNonRoot: true
+    privileged: false
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
+    seccompProfile:
+      type: RuntimeDefault
+
+## The demo Spree: the spree-starter image, one replica. Its entrypoint migrates
+## (db:prepare, which also seeds a new database) but only when the command is
+## `bin/rails server`, so the command keeps spree-entrypoint in front. Jobs,
+## the nightly clean-up included, run inside Puma.
+spree:
+  <<: *security
+  image:
+    registry: 517036156200.dkr.ecr.us-east-1.amazonaws.com
+    repository: theme-demos-spree
+    tag: ""
+  command: [spree-entrypoint, ./bin/rails, server, "-b", "0.0.0.0", "-p", "3000"]
+  replicaCount: 1
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  containerPorts:
+    http: 3000
+  service:
+    ports:
+      http: 80
+  resourcesPreset: none
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      memory: 2Gi
+  nodeSelector:
+    role: applications
+  ## A new database is migrated and seeded before Puma listens: give it 5 minutes.
+  startupProbe:
+    enabled: true
+    failureThreshold: 30
+    periodSeconds: 10
+  extraEnvVars:
+    - name: TMPDIR
+      value: /rails/tmp/work
+    - name: RAILS_LOG_LEVEL
+      value: info
+    - name: SPREE_HOST
+      value: "{{ .Values.global.hosts.spree }}"
+    - name: SOLID_QUEUE_IN_PUMA
+      value: "true"
+    ## Demo::CleanUpJob runs only where this is yes: every night it deletes what
+    ## visitors left (accounts, carts, orders) and keeps the shop.
+    - name: DEMO_CLEAN_UP
+      value: "yes"
+    - name: MISSION_CONTROL_USER
+      value: demo
+    - name: DATABASE_URL
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-db-app"
+          key: uri
+    - name: SECRET_KEY_BASE
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-spree"
+          key: SECRET_KEY_BASE
+    - name: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-spree"
+          key: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+    - name: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-spree"
+          key: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+    - name: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-spree"
+          key: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+    - name: MISSION_CONTROL_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-spree"
+          key: MISSION_CONTROL_PASSWORD
+  ## Read-only root: Rails writes only to /rails/tmp, Ruby's tmpdir must not be
+  ## world-writable (an emptyDir is), hence the 700 work dir.
+  initContainers:
+    - name: init-tmp
+      image: "{{ .Values.image.registry }}/{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+      imagePullPolicy: IfNotPresent
+      command: [sh, -c, "mkdir -p /rails/tmp/work && chmod 700 /rails/tmp/work"]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+        seccompProfile:
+          type: RuntimeDefault
+      volumeMounts:
+        - name: rails-tmp
+          mountPath: /rails/tmp
+  extraVolumes:
+    - name: tmp
+      emptyDir: {}
+    - name: rails-tmp
+      emptyDir: {}
+    - name: storage
+      persistentVolumeClaim:
+        claimName: "{{ .Release.Name }}-storage"
+  extraVolumeMounts:
+    - name: tmp
+      mountPath: /tmp
+    - name: rails-tmp
+      mountPath: /rails/tmp
+    - name: storage
+      mountPath: /rails/storage
+
+## The theme's shop, built from the release zip's own Dockerfile. It reaches
+## Spree in the cluster; browsers reach Spree at global.hosts.spree.
+## Probes stay TCP: with ADDRESS_HEADER set, a request without that header (a
+## kubelet HTTP probe) is an error.
+shop:
+  <<: *security
+  image:
+    registry: 517036156200.dkr.ecr.us-east-1.amazonaws.com
+    repository: ""       # daylight
+    tag: ""
+  command: [node, build]
+  replicaCount: 1
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  containerPorts:
+    http: 3000
+  service:
+    ports:
+      http: 80
+  resourcesPreset: none
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  nodeSelector:
+    role: applications
+  writableNextServer:
+    enabled: false
+  extraEnvVars:
+    - name: ADDRESS_HEADER
+      value: CF-Connecting-IP
+    - name: SPREE_API_URL
+      value: "http://{{ .Release.Name }}-spree"
+    - name: SPREE_PUBLIC_URL
+      value: "https://{{ .Values.global.hosts.spree }}"
+    - name: ORIGIN
+      value: "https://{{ .Values.global.hosts.shop }}"
+    - name: SPREE_PUBLISHABLE_KEY
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-shop"
+          key: SPREE_PUBLISHABLE_KEY
+  extraVolumes:
+    - name: tmp
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: tmp
+      mountPath: /tmp

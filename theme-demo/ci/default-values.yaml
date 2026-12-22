@@ -1,0 +1,16 @@
+# What gitops-aypex demos/daylight passes, with made-up image tags.
+global:
+  hosts:
+    shop: daylight.aypex.tech
+    spree: daylight-spree.aypex.tech
+spree:
+  image:
+    tag: 0.1.7
+shop:
+  image:
+    repository: daylight
+    tag: 1.2.0
+externalSecrets:
+  bundle: example/theme-demos
+  keys:
+    publishableKey: daylight_spree_publishable_key
