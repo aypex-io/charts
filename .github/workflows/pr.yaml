@@ -31,9 +31,10 @@ jobs:
             done
             cd ..
           done
-      - name: The theme demo renders what the demo needs (theme-demo)
-        # Renders theme-demo as gitops-aypex demos/daylight does and checks each
-        # setting the demo depends on. Uses the deps fetched above.
+      - name: The theme demos render what they need (theme-demo)
+        # Renders theme-demo as gitops-aypex demos/store and demos/daylight do,
+        # checks each setting the demos depend on, and checks that a release
+        # missing a required setting fails. Uses the deps fetched above.
         run: bash theme-demo/ci/check.sh
       - name: Preview releases don't collide (revue-platform)
         # Every Revue preview is its own release in the shared revue-preview

@@ -1,0 +1,11 @@
+# What gitops-aypex demos/store passes: the one demo Spree every theme reads.
+# The image tag is made up.
+global:
+  hosts:
+    spree: demo-spree.aypex.tech
+spree:
+  enabled: true
+  image:
+    tag: 0.1.7
+externalSecrets:
+  bundle: example/theme-demos

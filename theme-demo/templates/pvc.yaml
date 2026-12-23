@@ -1,3 +1,5 @@
+{{- /* The store's product photos. */ -}}
+{{- if eq (include "theme-demo.mode" .) "store" }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -12,3 +14,4 @@ spec:
   resources:
     requests:
       storage: {{ .Values.storage.size }}
+{{- end }}
