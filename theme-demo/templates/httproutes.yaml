@@ -1,29 +1,37 @@
 {{- /*
-One route per host, in the shared gateway namespace, so their names carry the
-chart and the demo. The spree host serves all of Spree: the dashboard, product
-photos and downloads, which the shop links to there.
+The release's one route, in the shared gateway namespace, so its name carries
+the chart and the release. The store's serves all of Spree: the dashboard,
+product photos and downloads, which every theme's shop links to there. A
+theme's serves its shop.
 */ -}}
-{{- range $name, $host := dict "shop" .Values.global.hosts.shop "spree" .Values.global.hosts.spree }}
-{{- if not $host }}
-{{- fail (printf "global.hosts.%s is required" $name) }}
+{{- $mode := include "theme-demo.mode" . -}}
+{{- if not .Values.global.hosts.spree }}
+{{- fail "global.hosts.spree is required: the store's public address" }}
 {{- end }}
----
+{{- $name := "spree" -}}
+{{- $host := .Values.global.hosts.spree -}}
+{{- if eq $mode "theme" }}
+{{- if not .Values.global.hosts.shop }}
+{{- fail "global.hosts.shop is required: this theme's own address" }}
+{{- end }}
+{{- $name = "shop" }}
+{{- $host = .Values.global.hosts.shop }}
+{{- end }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
-  name: theme-demo-{{ $.Release.Name }}-{{ $name }}
-  namespace: {{ $.Values.gateway.namespace }}
-  labels: {{- include "theme-demo.labels" $ | nindent 4 }}
+  name: theme-demo-{{ .Release.Name }}-{{ $name }}
+  namespace: {{ .Values.gateway.namespace }}
+  labels: {{- include "theme-demo.labels" . | nindent 4 }}
 spec:
   parentRefs:
-    - name: {{ $.Values.gateway.name }}
-      sectionName: {{ $.Values.gateway.sectionName }}
+    - name: {{ .Values.gateway.name }}
+      sectionName: {{ .Values.gateway.sectionName }}
   hostnames:
     - {{ $host | quote }}
   rules:
     - backendRefs:
-        - name: {{ $.Release.Name }}-{{ $name }}
-          namespace: {{ $.Release.Namespace }}
+        - name: {{ .Release.Name }}-{{ $name }}
+          namespace: {{ .Release.Namespace }}
           port: 80
-      filters: {{- include "theme-demo.robotsFilter" $ | nindent 8 }}
-{{- end }}
+      filters: {{- include "theme-demo.robotsFilter" . | nindent 8 }}

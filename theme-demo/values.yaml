@@ -1,13 +1,23 @@
-## theme-demo: one public theme demo. The release name is the demo's name
-## (daylight) and prefixes every object, so several demos share theme-demos-prd.
-## gitops-aypex demos/<demo>/values.yaml sets global.hosts, the image tags (Kargo
-## rewrites spree.image.tag and shop.image.tag) and externalSecrets.keys.
+## theme-demo: the public theme demos. Every release is one of two things:
+##   - the store (spree.enabled): the one demo Spree, its database and its
+##     files. Every theme reads it, and it is upgraded in one place. Release
+##     `store`.
+##   - a theme (shop.enabled): one theme's shop, on its own address, reading the
+##     store. Release named after the theme (daylight).
+## The release name prefixes every object, so they all share theme-demos-prd.
+## gitops-aypex demos/<release>/values.yaml sets the mode, global.hosts, the
+## image tag (Kargo rewrites spree.image.tag or shop.image.tag) and
+## externalSecrets.
 
 global:
   ## Public hostnames, without https://. Each must sit under a gateway listener.
   hosts:
-    shop: ""             # daylight.aypex.tech
-    spree: ""            # daylight-spree.aypex.tech: the dashboard, product photos, downloads
+    shop: ""             # a theme's own address: daylight.aypex.tech
+    spree: ""            # the store's address, for both modes: demo-spree.aypex.tech
+                         # (the dashboard, product photos, downloads)
+  ## The store's release name: a theme's shop reaches Spree in the cluster at
+  ## http://<storeRelease>-spree.
+  storeRelease: store
 
 gateway:
   name: main
@@ -19,7 +29,8 @@ gateway:
 robotsTag: "noindex, nofollow"
 
 ## Secrets come from one AWS Secrets Manager bundle, named by gitops. `keys`
-## names its entries; the Spree keys are shared, each demo has its own shop key.
+## names its entries: the store reads the Spree keys, each theme its own
+## publishable key.
 externalSecrets:
   storeName: cluster-secret-store
   storeKind: ClusterSecretStore
@@ -31,11 +42,12 @@ externalSecrets:
     encryptionDeterministicKey: spree_active_record_encryption_deterministic_key
     encryptionKeyDerivationSalt: spree_active_record_encryption_key_derivation_salt
     missionControlPassword: spree_mission_control_password
-    publishableKey: ""   # e.g. daylight_spree_publishable_key
+    publishableKey: ""   # a theme's own entry: daylight_spree_publishable_key
 
-## One CNPG instance, no backups: a demo's data is the sample shop, which setup
-## rebuilds, plus what visitors left, which is deleted every night. CNPG makes
-## the secret <release>-db-app, whose `uri` is Spree's DATABASE_URL.
+## The store's database. One CNPG instance, no backups: the demo's data is the
+## themes' sample shops, which setup rebuilds, plus what visitors left, which is
+## deleted every night. CNPG makes the secret <release>-db-app, whose `uri` is
+## Spree's DATABASE_URL.
 database:
   instances: 1
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-202611201711-standard-trixie@sha256:5827829071060876c4029650c04183e4ee562da3ebb9e88c914d67c8dc8669d6
@@ -50,7 +62,7 @@ database:
   nodeSelector:
     role: applications
 
-## Product photos: Active Storage's disk service at /rails/storage. ReadWriteMany
+## The store's product photos: Active Storage's disk service at /rails/storage. ReadWriteMany
 ## so a rolling update can start the new pod while the old one still has it.
 storage:
   storageClass: ceph-filesystem
@@ -76,11 +88,12 @@ _security: &security
     seccompProfile:
       type: RuntimeDefault
 
-## The demo Spree: the spree-starter image, one replica. Its entrypoint migrates
-## (db:prepare, which also seeds a new database) but only when the command is
-## `bin/rails server`, so the command keeps spree-entrypoint in front. Jobs,
-## the nightly clean-up included, run inside Puma.
+## The store's Spree: the spree-starter image, one replica. Its entrypoint
+## migrates (db:prepare, which also seeds a new database) but only when the
+## command is `bin/rails server`, so the command keeps spree-entrypoint in front.
+## Jobs, the nightly clean-up included, run inside Puma.
 spree:
+  enabled: false         # true makes this release the store
   <<: *security
   image:
     registry: 517036156200.dkr.ecr.us-east-1.amazonaws.com
@@ -193,11 +206,13 @@ spree:
     - name: storage
       mountPath: /rails/storage
 
-## The theme's shop, built from the release zip's own Dockerfile. It reaches
-## Spree in the cluster; browsers reach Spree at global.hosts.spree.
-## Probes stay TCP: with ADDRESS_HEADER set, a request without that header (a
-## kubelet HTTP probe) is an error.
+## A theme's shop, built from the theme's release zip with its own Dockerfile.
+## It reaches the store's Spree in the cluster; browsers reach Spree at
+## global.hosts.spree. Which products it shows is its publishable key's sales
+## channel, set in Spree. Probes stay TCP: with ADDRESS_HEADER set, a request
+## without that header (a kubelet HTTP probe) is an error.
 shop:
+  enabled: false         # true makes this release a theme
   <<: *security
   image:
     registry: 517036156200.dkr.ecr.us-east-1.amazonaws.com
@@ -230,7 +245,7 @@ shop:
     - name: ADDRESS_HEADER
       value: CF-Connecting-IP
     - name: SPREE_API_URL
-      value: "http://{{ .Release.Name }}-spree"
+      value: "http://{{ .Values.global.storeRelease }}-spree"
     - name: SPREE_PUBLIC_URL
       value: "https://{{ .Values.global.hosts.spree }}"
     - name: ORIGIN

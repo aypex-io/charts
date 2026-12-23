@@ -1,8 +1,10 @@
 {{- /*
-One instance and no backups (see values.yaml). initdb makes the database `spree`
-owned by `spree`, and CNPG writes its password and `uri` to <release>-db-app.
+The store's database. One instance and no backups (see values.yaml). initdb
+makes the database `spree` owned by `spree`, and CNPG writes its password and
+`uri` to <release>-db-app.
 Wave -5: up before Spree, which migrates it on start.
 */ -}}
+{{- if eq (include "theme-demo.mode" .) "store" }}
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -35,3 +37,4 @@ spec:
   affinity:
     nodeSelector: {{- toYaml . | nindent 6 }}
   {{- end }}
+{{- end }}

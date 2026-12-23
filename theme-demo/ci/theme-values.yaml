@@ -1,12 +1,11 @@
-# What gitops-aypex demos/daylight passes, with made-up image tags.
+# What gitops-aypex demos/daylight passes: one theme's shop, reading the store.
+# The image tag is made up.
 global:
   hosts:
     shop: daylight.aypex.tech
-    spree: daylight-spree.aypex.tech
-spree:
-  image:
-    tag: 0.1.7
+    spree: demo-spree.aypex.tech
 shop:
+  enabled: true
   image:
     repository: daylight
     tag: 1.2.0
