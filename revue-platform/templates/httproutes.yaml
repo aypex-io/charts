@@ -50,10 +50,10 @@ spec:
 {{- end }}
 {{- if .Values.hostnames.public }}
 ---
-# Per-store public reviews sites (<store-handle>.revue.fyi). Wildcard host; Gateway
+# Per-store public reviews sites (<store-handle>.revue.co). Wildcard host; Gateway
 # API matches the most-specific host first, so the admin/api routes above still win
 # their exact hosts and everything else lands on the same web backend (the app
-# resolves the store from the host). PRD only — stg can't co-own *.revue.fyi.
+# resolves the store from the host). PRD only — stg can't co-own *.revue.co.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -76,9 +76,9 @@ spec:
 {{- end }}
 {{- if .Values.hostnames.marketing }}
 ---
-# The marketing site (revue.fyi): landing page plus the legal pages, served by the
+# The marketing site (revue.co): landing page plus the legal pages, served by the
 # same web backend, which recognises the host via MARKETING_HOST. The apex needs its
-# own listener (a *.revue.fyi listener doesn't match the bare domain), so prd sets
+# own listener (a *.revue.co listener doesn't match the bare domain), so prd sets
 # gateway.sectionNames.marketing.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

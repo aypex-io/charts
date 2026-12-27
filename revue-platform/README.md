@@ -15,7 +15,7 @@ Consumed by `gitops-aypex/products/revue/{base,prd}` as an OCI chart, and by the
 Revue has no staging (since 2026-11), so **a change to this chart is previewed on its
 own PR**: label the charts PR `preview` and the deployment repo runs this chart from
 that PR's branch, with the backend image production runs, at
-`preview-chart-<N>.revue.fyi` (a fresh install, so it doesn't test an upgrade of an
+`preview-chart-<N>.revue.co` (a fresh install, so it doesn't test an upgrade of an
 existing release). Then merge it and tag `revue-platform-vX.Y.Z`: production takes the
 release straight away, with no soak.
 
