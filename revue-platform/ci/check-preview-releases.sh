@@ -17,10 +17,10 @@ render() {
   done
   helm template "revue-pr-${n}" . -f ci/preview-values.yaml \
     --set "cnpg.name=revue-pr-${n}-db" \
-    --set "hostnames.admin=preview-${n}.revue.fyi" \
-    --set "hostnames.api=preview-${n}.revue.fyi" \
-    --set "hostnames.public=preview-${n}-reviews.revue.fyi" \
-    --set "hostnames.marketing=preview-${n}-www.revue.fyi" \
+    --set "hostnames.admin=preview-${n}.revue.co" \
+    --set "hostnames.api=preview-${n}.revue.co" \
+    --set "hostnames.public=preview-${n}-reviews.revue.co" \
+    --set "hostnames.marketing=preview-${n}-www.revue.co" \
     "${args[@]}" > "${out}/pr-${n}.yaml"
 }
 
@@ -47,8 +47,8 @@ for n in 1 2; do
   [ "$es" = 0 ] || fail "revue-pr-${n}: renders ${es} ExternalSecrets, want 0"
 
   # (d) The app host (admin == api) is routed exactly once.
-  routes=$(yq ea "[select(.kind == \"HTTPRoute\" and (.spec.hostnames[] == \"preview-${n}.revue.fyi\"))] | length" "$f")
-  [ "$routes" = 1 ] || fail "revue-pr-${n}: preview-${n}.revue.fyi is routed ${routes} times, want 1"
+  routes=$(yq ea "[select(.kind == \"HTTPRoute\" and (.spec.hostnames[] == \"preview-${n}.revue.co\"))] | length" "$f")
+  [ "$routes" = 1 ] || fail "revue-pr-${n}: preview-${n}.revue.co is routed ${routes} times, want 1"
 done
 
 # (e) A preview waiting for its image (every workload switched off) renders its

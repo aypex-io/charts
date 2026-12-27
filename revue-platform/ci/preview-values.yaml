@@ -7,14 +7,14 @@ env: preview
 name: revue
 
 hostnames:
-  admin: preview-0.revue.fyi
-  api: preview-0.revue.fyi
-  public: preview-0-reviews.revue.fyi
-  marketing: preview-0-www.revue.fyi
+  admin: preview-0.revue.co
+  api: preview-0.revue.co
+  public: preview-0-reviews.revue.co
+  marketing: preview-0-www.revue.co
 
 gateway:
   sectionNames:
-    reviews: [wildcard-revue-fyi-https]
+    reviews: [wildcard-revue-co-https]
 
 cnpg:
   name: revue-pr-0-db

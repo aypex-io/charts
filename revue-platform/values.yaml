@@ -12,11 +12,11 @@ clusterDomain: cluster.local
 ## integration API (api host). The widget JS bundle itself is served from
 ## cdn.revue.aypex.io (S3 + Cloudflare), NOT through this cluster.
 hostnames:
-  admin: ""              # admin.revue.fyi
-  api: ""                # api.revue.fyi
-  public: ""             # wildcard for per-store public sites, e.g. "*.revue.fyi".
-                         # PRD only (a preview can't co-own *.revue.fyi). Empty = no route.
-  marketing: ""          # marketing site host, e.g. "revue.fyi". Empty = no route.
+  admin: ""              # admin.revue.co
+  api: ""                # api.revue.co
+  public: ""             # wildcard for per-store public sites, e.g. "*.revue.co".
+                         # PRD only (a preview can't co-own *.revue.co). Empty = no route.
+  marketing: ""          # marketing site host, e.g. "revue.co". Empty = no route.
 
 gateway:
   name: main
