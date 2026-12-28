@@ -63,6 +63,20 @@ by Postgres RLS. RLS is bypassed for a table's **owner**, so:
 The CNPG **pooler is disabled**: the app sets the per-request `revue.account_id`
 GUC at session level, which a transaction-pooling PgBouncer would not preserve.
 
+## Restoring the database
+
+Two ways to use a backup, both off by default:
+
+- `cnpg.restoreTest.enabled` makes a temporary copy, `<cnpg.name>-restore-test`, beside the live
+  database. Nothing uses it, and turning it off deletes it.
+- `cnpg.restoredFrom` is a real recovery: `cnpg.name` gets a new name and the database is made
+  from the old one's backups, up to `cnpg.restoredUpTo` if that's set. The app's `database.host`
+  has to follow the new name.
+
+The new name matters: it's also the S3 folder the new database saves its backups in. ArgoCD
+never deletes a database for leaving the chart (`Prune=false`), so the old one stays until
+someone removes it by hand.
+
 ## Develop
 
 ```bash

@@ -69,6 +69,15 @@ cnpg:
     retentionPolicy: "14d"
     retentionPolicyIntervalSeconds: 1800
     walCompression: gzip
+  # Using a backup: see "Restoring the database" in the README.
+  # Real recovery: give cnpg.name a new name, and restoredFrom the old one. Both stay set.
+  restoredFrom: ""
+  restoredUpTo: ""   # stop at this time, as "2026-12-28T14:30:00Z"; empty = the newest change saved
+  # A temporary copy beside the live database, which it never touches.
+  restoreTest:
+    enabled: false
+    from: ""         # whose backups; empty = cnpg.name
+    upTo: ""
   # The owner role (migrations) is the bootstrap db owner; the runtime role is
   # an extra managed login. Both passwords come from the ASM bundle via ESO.
   database: revue

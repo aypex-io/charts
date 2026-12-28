@@ -10,6 +10,9 @@ metadata:
     # Healthy (its built-in CNPG health check) before the next wave, so on a fresh
     # install migrate never starts against a database that isn't there yet.
     argocd.argoproj.io/sync-wave: "-8"
+    # Never deleted for dropping out of the chart, as it does when a recovery changes
+    # cnpg.name: its disks would go with it. Deleting the whole App still deletes it.
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   instances: {{ .Values.cnpg.instances }}
   imageName: {{ .Values.cnpg.imageName }}
@@ -42,40 +45,19 @@ spec:
     parameters: {{- toYaml . | nindent 6 }}
   {{- end }}
 
+  {{- if .Values.cnpg.restoredFrom }}
+  {{- if eq .Values.cnpg.restoredFrom .Values.cnpg.name }}{{ fail "after a restore, cnpg.name must be a new name: it is also the S3 folder for the new database's backups" }}{{ end }}
+  {{- include "revue.cnpgFromBackup" (dict "ctx" . "from" .Values.cnpg.restoredFrom "upTo" .Values.cnpg.restoredUpTo) | nindent 2 }}
+  {{- else }}
   bootstrap:
     initdb:
       database: {{ .Values.cnpg.database }}
       owner: {{ .Values.cnpg.owner }}
       secret:
         name: {{ .Values.cnpg.ownerPasswordSecret }}
+  {{- end }}
 
-  # The runtime role: a NON-OWNER login the web/worker pods connect as, so RLS
-  # engages (a table's owner bypasses RLS). CNPG keeps its password in sync with
-  # the ESO-fed secret. DML grants are applied by the migrate Job
-  # (db/migrate/*_grant_runtime_app_role), which runs as the owner.
-  managed:
-    roles:
-    - name: {{ .Values.cnpg.appRole }}
-      ensure: present
-      login: true
-      passwordSecret:
-        name: {{ .Values.cnpg.appRolePasswordSecret }}
-    # The owner, managed only to make it a MEMBER of the runtime role. The worker
-    # creates the pgbus queue tables as the runtime role, so it owns them, and a
-    # PGMQ upgrade migration (run as the owner) must re-create their NOTIFY
-    # triggers, which it can only do with the runtime role's privileges. The runtime
-    # role gains nothing: membership runs owner -> runtime only, so RLS still
-    # binds the runtime role.
-    # Listing a role here ADOPTS it: CNPG forces every attribute to this entry
-    # and resets omitted ones to its defaults, and login defaults to FALSE. So
-    # login stays explicit, and the rest match bootstrap's `CREATE ROLE <owner>
-    # LOGIN`. No passwordSecret (and no disablePassword): the password is left as
-    # bootstrap set it.
-    - name: {{ .Values.cnpg.owner }}
-      ensure: present
-      login: true
-      inRoles:
-      - {{ .Values.cnpg.appRole }}
+  managed: {{- include "revue.cnpgManaged" . | nindent 4 }}
 
   storage:
     size: {{ .Values.cnpg.storageSize }}

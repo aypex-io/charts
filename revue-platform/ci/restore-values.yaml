@@ -1,0 +1,11 @@
+# A database recovered from a backup, with a restore test beside it.
+cnpg:
+  name: revue-db-2
+  restoredFrom: revue-db
+  restoredUpTo: "2026-12-28T14:30:00Z"
+  objectStore:
+    enabled: true
+    bucket: example-bucket
+    path: pg/revue/ci
+  restoreTest:
+    enabled: true
