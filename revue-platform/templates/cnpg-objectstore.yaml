@@ -13,6 +13,9 @@ metadata:
   name: aws-s3
   namespace: {{ include "revue.namespace" . }}
   labels: {{- include "revue.labels" . | nindent 4 }}
+  annotations:
+    # Before the Cluster (-8), which can't start without it: ArgoCD would wait for ever.
+    argocd.argoproj.io/sync-wave: "-9"
 spec:
   configuration:
     destinationPath: s3://{{ .Values.cnpg.objectStore.bucket }}/{{ .Values.cnpg.objectStore.path }}

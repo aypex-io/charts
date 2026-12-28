@@ -1,0 +1,42 @@
+{{- if .Values.cnpg.restoreTest.enabled }}
+{{- /*
+A temporary copy of the database, made from its backups, to test them or to look at older data.
+Nothing uses it, it saves no backups of its own, and turning it off deletes it. A real recovery
+sets cnpg.restoredFrom instead. See "Restoring the database" in the README.
+*/}}
+{{- $name := printf "%s-restore-test" .Values.cnpg.name }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $name }}
+  namespace: {{ include "revue.namespace" . }}
+  labels: {{- include "revue.labels" . | nindent 4 }}
+  annotations:
+    # With the live database, not after it: ArgoCD goes no further while that one is broken,
+    # which is when this may be wanted.
+    argocd.argoproj.io/sync-wave: "-8"
+spec:
+  instances: 1
+  imageName: {{ .Values.cnpg.imageName }}
+  enablePDB: false
+  enableSuperuserAccess: false
+
+  {{- with .Values.cnpg.parameters }}
+  postgresql:
+    parameters: {{- toYaml . | nindent 6 }}
+  {{- end }}
+
+  {{- include "revue.cnpgFromBackup" (dict "ctx" . "from" (.Values.cnpg.restoreTest.from | default .Values.cnpg.name) "upTo" .Values.cnpg.restoreTest.upTo) | nindent 2 }}
+
+  managed: {{- include "revue.cnpgManaged" . | nindent 4 }}
+
+  storage:
+    size: {{ .Values.cnpg.storageSize }}
+    storageClass: {{ .Values.cnpg.storageClass }}
+
+  walStorage:
+    size: {{ .Values.cnpg.walStorageSize }}
+    storageClass: {{ .Values.cnpg.walStorageClass | default .Values.cnpg.storageClass }}
+
+  resources: {{- toYaml .Values.cnpg.resources | nindent 4 }}
+{{- end }}
