@@ -1,0 +1,29 @@
+{{- with .Values.cnpg.restoreStore }}
+{{- if .bucket }}
+{{- /*
+Another place to restore from. Only read: no database saves here, and with no retentionPolicy
+nothing here is ever deleted.
+*/}}
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: aws-s3-restore
+  namespace: {{ include "revue.namespace" $ }}
+  labels: {{- include "revue.labels" $ | nindent 4 }}
+  annotations:
+    # Before the database that reads it (-8), which can't start without it.
+    argocd.argoproj.io/sync-wave: "-9"
+spec:
+  configuration:
+    destinationPath: s3://{{ .bucket }}/{{ required "cnpg.restoreStore.path is where in the bucket the backups are" .path }}
+    s3Credentials:
+      accessKeyId:
+        name: {{ required "cnpg.restoreStore.secret names the Secret with the key" .secret }}
+        key: AWS_ACCESS_KEY_ID
+      secretAccessKey:
+        name: {{ .secret }}
+        key: AWS_SECRET_ACCESS_KEY
+    wal:
+      compression: {{ $.Values.cnpg.objectStore.walCompression }}
+{{- end }}
+{{- end }}

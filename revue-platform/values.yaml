@@ -73,6 +73,12 @@ cnpg:
   # Real recovery: give cnpg.name a new name, and restoredFrom the old one. Both stay set.
   restoredFrom: ""
   restoredUpTo: ""   # stop at this time, as "2026-12-28T14:30:00Z"; empty = the newest change saved
+  # Where a restore reads from, if not objectStore above: a second copy of the backups, say.
+  # The live database goes on saving to objectStore.
+  restoreStore:
+    bucket: ""
+    path: ""
+    secret: ""       # a Secret with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY; reading is enough
   # A temporary copy beside the live database, which it never touches.
   restoreTest:
     enabled: false

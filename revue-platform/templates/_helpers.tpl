@@ -65,10 +65,12 @@ roles:
 {{/*
 Make a database from another one's backups. Only read when the database is first made. `from`
 is the name of the database that saved them; `upTo` stops there, or empty takes everything saved.
+They're read from cnpg.restoreStore if that's set, or else from cnpg.objectStore.
 Args: (dict "ctx" . "from" <name> "upTo" <time>)
 */}}
 {{- define "revue.cnpgFromBackup" -}}
-{{- if not .ctx.Values.cnpg.objectStore.enabled }}{{ fail "restoring a database needs cnpg.objectStore, where the backups are" }}{{ end -}}
+{{- $second := .ctx.Values.cnpg.restoreStore.bucket -}}
+{{- if not (or $second .ctx.Values.cnpg.objectStore.enabled) }}{{ fail "restoring a database needs cnpg.objectStore or cnpg.restoreStore, where the backups are" }}{{ end -}}
 bootstrap:
   recovery:
     source: backup
@@ -86,6 +88,6 @@ externalClusters:
     plugin:
       name: barman-cloud.cloudnative-pg.io
       parameters:
-        barmanObjectName: aws-s3
+        barmanObjectName: {{ ternary "aws-s3-restore" "aws-s3" (not (empty $second)) }}
         serverName: {{ .from }}
 {{- end -}}

@@ -41,6 +41,8 @@ jobs:
         # namespace. Renders two and fails on any shared object name. Uses the
         # deps fetched above; yq is preinstalled on ubuntu runners.
         run: bash revue-platform/ci/check-preview-releases.sh
+      - name: Restores read from the right bucket (revue-platform)
+        run: bash revue-platform/ci/check-restore.sh
       - name: Preview releases don't collide (spree-platform)
         # The same for spree-platform with sharedNamespace on: renders two
         # releases in one namespace and fails on any shared object name, a route
