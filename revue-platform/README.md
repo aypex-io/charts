@@ -73,6 +73,10 @@ Two ways to use a backup, both off by default:
   from the old one's backups, up to `cnpg.restoredUpTo` if that's set. The app's `database.host`
   has to follow the new name.
 
+Both read from `cnpg.objectStore`, where the live database saves its backups. To read from another
+bucket, such as a second copy of them, set `cnpg.restoreStore` (`bucket`, `path`, and `secret`, the
+name of a Secret holding a key that can read it). The live database goes on saving where it did.
+
 The new name matters: it's also the S3 folder the new database saves its backups in. ArgoCD
 never deletes a database for leaving the chart (`Prune=false`), so the old one stays until
 someone removes it by hand.
@@ -84,6 +88,7 @@ helm dependency update
 helm lint . -f ci/ci-values.yaml
 helm template revue-ci . -f ci/ci-values.yaml
 bash ci/check-preview-releases.sh   # two preview releases share a namespace without collisions
+bash ci/check-restore.sh            # a restore reads from the right bucket
 ```
 
 **Previews share one namespace**, so everything the chart renders must be
