@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 
 prd=$(mktemp)
 open=$(mktemp)
-trap 'rm -f "$prd" "$open"' EXIT
+err=$(mktemp)
+trap 'rm -f "$prd" "$open" "$err"' EXIT
 helm template t . --namespace theme-store-prd -f ci/prd-values.yaml > "$prd"
 # Opening day: the same release with robotsTag turned off.
 helm template t . --namespace theme-store-prd -f ci/prd-values.yaml --set robotsTag= > "$open"
@@ -26,6 +27,15 @@ check() { # check <description> <kind> <name> <expression> <expected>
 }
 only() { # only <kind> <expected names, comma-separated>
   is "${1}s are exactly [$2]" "$(yq -r "select(.kind == \"$1\") | .metadata.name" "$prd" | grep -v -- '^---$' | sort | paste -sd, -)" "$2"
+}
+refuses() { # refuses <value>: with it emptied, the render fails and names it
+  if helm template t . --namespace theme-store-prd -f ci/prd-values.yaml --set "$1=" > /dev/null 2> "$err"; then
+    miss "refuses an empty $1: rendered"
+  elif grep -qF "$1 is required" "$err"; then
+    pass "refuses an empty $1"
+  else
+    miss "refuses an empty $1: failed without [$1 is required]: $(tail -1 "$err")"
+  fi
 }
 c=".spec.template.spec.containers[0]"
 env() { echo "$c.env[] | select(.name == \"$1\")"; }
@@ -158,5 +168,10 @@ for r in t-spree:themes-spree.aypex.tech t-shop:themes.aypex.tech; do
 done
 check "the gateway may reach the two Services, and only those" ReferenceGrant t-gateway-to-services '[.spec.to[] | .kind + "/" + .name] | sort | join(",")' Service/t-shop,Service/t-spree
 check "only routes in gateway may" ReferenceGrant t-gateway-to-services '[.spec.from[] | .kind + "@" + .namespace] | join(",")' HTTPRoute@gateway
+
+# What a release must say
+for v in global.hosts.shop global.hosts.spree global.media.bucket spree.image.tag shop.image.tag; do
+  refuses "$v"
+done
 
 exit $fail
