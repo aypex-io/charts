@@ -131,7 +131,7 @@ done
 check "db: two instances" Cluster t-db '.spec.instances' 2
 check "db: ceph-block-r1" Cluster t-db '.spec.storage.storageClass + " " + .spec.walStorage.storageClass' 'ceph-block-r1 ceph-block-r1'
 check "db: never both on one node" Cluster t-db '.spec.affinity | (.enablePodAntiAffinity | tostring) + " " + .topologyKey + " " + .podAntiAffinityType' 'true kubernetes.io/hostname required'
-check "db: postgres 18.7 by digest" Cluster t-db '.spec.imageName' "$(yq -r .database.imageName ../theme-demo/values.yaml)"
+check "db: postgres 18.7 by digest" Cluster t-db '.spec.imageName' ghcr.io/cloudnative-pg/postgresql:18.7-202611201711-standard-trixie@sha256:5827829071060876c4029650c04183e4ee562da3ebb9e88c914d67c8dc8669d6
 check "db: database spree, owned by spree" Cluster t-db '.spec.bootstrap.initdb | .database + " " + .owner' 'spree spree'
 check "db: barman-cloud archives the WAL" Cluster t-db '.spec.plugins[] | .name + " " + (.isWALArchiver | tostring) + " " + .parameters.barmanObjectName' 'barman-cloud.cloudnative-pg.io true aws-s3'
 check "db: before Spree, after its backup target" Cluster t-db '.metadata.annotations."argocd.argoproj.io/sync-wave"' -8
