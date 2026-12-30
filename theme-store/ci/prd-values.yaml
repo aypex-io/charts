@@ -1,0 +1,21 @@
+# What gitops-aypex products/theme-store passes for prd. The image tags and the
+# restart marker are made up.
+global:
+  hosts:
+    shop: themes.aypex.tech
+    spree: themes-spree.aypex.tech
+  media:
+    bucket: theme-store-media-eu-west-2-533158516642
+    region: eu-west-2
+externalSecrets:
+  bundle: N27a/theme-store
+# Off on opening day.
+robotsTag: "noindex, nofollow"
+spree:
+  image:
+    tag: 0.1.7
+shop:
+  image:
+    tag: 0.1.9
+  podAnnotations:
+    aypex.tech/restarted: example

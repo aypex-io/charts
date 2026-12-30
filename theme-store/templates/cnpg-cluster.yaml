@@ -1,0 +1,51 @@
+{{- /*
+The store's database. initdb makes the database `spree` owned by `spree`, and
+CNPG writes its password and `uri` to <release>-db-app. The barman-cloud plugin
+archives the WAL to the ObjectStore.
+*/ -}}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ .Release.Name }}-db
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "theme-store.labels" . | nindent 4 }}
+  annotations:
+    # After the ExternalSecrets (-10) and the ObjectStore (-9), before Spree (0),
+    # which migrates it on start.
+    argocd.argoproj.io/sync-wave: "-8"
+    # Never deleted for dropping out of the chart: its disks would go with it.
+    # Deleting the whole App still deletes it.
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  instances: {{ .Values.database.instances }}
+  imageName: {{ .Values.database.imageName }}
+  primaryUpdateStrategy: unsupervised
+  # Restart the replica first, then promote it: seconds without writes, where
+  # restarting the primary in place takes minutes.
+  primaryUpdateMethod: switchover
+  # With one instance there's nothing to switch to, and its PDB would block
+  # every node drain.
+  enablePDB: {{ gt (int .Values.database.instances) 1 }}
+  enableSuperuserAccess: false
+  # Scraped by Alloy (there is no PodMonitor CRD on this cluster).
+  inheritedMetadata:
+    annotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/port: "9187"
+  bootstrap:
+    initdb:
+      database: spree
+      owner: spree
+  storage:
+    size: {{ .Values.database.size }}
+    storageClass: {{ .Values.database.storageClass }}
+  walStorage:
+    size: {{ .Values.database.walSize }}
+    storageClass: {{ .Values.database.storageClass }}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: aws-s3
+  resources: {{- toYaml .Values.database.resources | nindent 4 }}
+  affinity: {{- toYaml .Values.database.affinity | nindent 4 }}

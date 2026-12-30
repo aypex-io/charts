@@ -1,0 +1,276 @@
+## theme-store: one release renders Spree, the shop, the database and its
+## backups, and both routes. The release name prefixes the objects (release
+## `theme-store`: theme-store-spree, theme-store-shop, theme-store-db), except
+## the backup target, `aws-s3`. gitops-aypex products/theme-store sets
+## global.hosts, global.media.bucket, the image tags (Kargo rewrites
+## spree.image.tag and shop.image.tag) and robotsTag.
+##
+## Don't set spree.extraEnvVars or shop.extraEnvVars in an overlay: Helm replaces
+## a list, so all of the chart's env would be lost.
+
+global:
+  ## Public hostnames, without https://. Each must sit under a gateway listener.
+  hosts:
+    shop: ""             # the store itself: themes.aypex.tech
+    spree: ""            # Spree (dashboard, API, product files): themes-spree.aypex.tech
+  ## The S3 bucket Spree keeps its files in.
+  media:
+    bucket: ""
+    region: eu-west-2
+
+gateway:
+  name: main
+  namespace: gateway
+  sectionName: wildcard-aypex-tech-https
+
+## When set, everything both routes return carries it as X-Robots-Tag, to keep
+## the store out of search results until it opens. Empty sends no header.
+robotsTag: ""
+
+## AWS Secrets Manager entries, read through External Secrets.
+externalSecrets:
+  storeName: cluster-secret-store
+  storeKind: ClusterSecretStore
+  refreshInterval: 1h
+  bundle: N27a/theme-store     # Spree's keys, the SMTP password, the shop's publishable key
+  s3: IAM/theme-store          # the IAM user that reaches the media bucket
+  cnpgBackup: IAM/cnpg         # the IAM user that writes database backups
+
+## The database. Two instances, never on one node. CNPG makes the secret
+## <release>-db-app, whose `uri` is Spree's DATABASE_URL.
+database:
+  instances: 2
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-202611201711-standard-trixie@sha256:5827829071060876c4029650c04183e4ee562da3ebb9e88c914d67c8dc8669d6
+  storageClass: ceph-block-r1
+  size: 10Gi
+  walSize: 5Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: kubernetes.io/hostname
+    podAntiAffinityType: required
+  ## WAL is archived as it is written, and a base backup taken on `schedule`
+  ## (six fields, seconds first: hourly).
+  backup:
+    destinationPath: s3://data-backups-eu-west-2-533158516642/pg/theme-store/prd
+    retentionPolicy: 14d
+    walCompression: gzip
+    schedule: "0 0 * * * *"
+
+_security: &security
+  podSecurityContext:
+    enabled: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    fsGroupChangePolicy: OnRootMismatch
+  containerSecurityContext:
+    enabled: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    runAsNonRoot: true
+    privileged: false
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
+    seccompProfile:
+      type: RuntimeDefault
+
+## Spree, one replica. Its entrypoint migrates (db:prepare, which also seeds a
+## new database) but only when the command is `bin/rails server`, so the command
+## keeps spree-entrypoint in front. Jobs run inside Puma.
+spree:
+  <<: *security
+  image:
+    registry: 517036156200.dkr.ecr.us-east-1.amazonaws.com
+    repository: theme-store-spree
+    tag: ""
+  command: [spree-entrypoint, ./bin/rails, server, "-b", "0.0.0.0", "-p", "3000"]
+  replicaCount: 1
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  containerPorts:
+    http: 3000
+  service:
+    ports:
+      http: 80
+  resourcesPreset: none
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      memory: 2Gi
+  nodeSelector:
+    role: applications
+  ## A new database is migrated and seeded before Puma listens: give it 5 minutes.
+  startupProbe:
+    enabled: true
+    failureThreshold: 30
+    periodSeconds: 10
+  extraEnvVars:
+    - name: TMPDIR
+      value: /rails/tmp/work
+    - name: RAILS_LOG_LEVEL
+      value: info
+    - name: SPREE_HOST
+      value: "{{ .Values.global.hosts.spree }}"
+    - name: SOLID_QUEUE_IN_PUMA
+      value: "true"
+    - name: MISSION_CONTROL_USER
+      value: admin
+    - name: SMTP_HOST
+      value: smtp.resend.com
+    - name: SMTP_PORT
+      value: "587"
+    - name: SMTP_USERNAME
+      value: resend
+    - name: SMTP_FROM_ADDRESS
+      value: themes@aypex.tech
+    - name: AWS_REGION
+      value: "{{ .Values.global.media.region }}"
+    - name: AWS_BUCKET
+      value: "{{ .Values.global.media.bucket }}"
+    - name: AWS_ACCESS_KEY_ID
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-s3"
+          key: AWS_ACCESS_KEY_ID
+    - name: AWS_SECRET_ACCESS_KEY
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-s3"
+          key: AWS_SECRET_ACCESS_KEY
+    - name: DATABASE_URL
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-db-app"
+          key: uri
+    - name: SECRET_KEY_BASE
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-spree"
+          key: SECRET_KEY_BASE
+    - name: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-spree"
+          key: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+    - name: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-spree"
+          key: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+    - name: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-spree"
+          key: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+    - name: MISSION_CONTROL_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-spree"
+          key: MISSION_CONTROL_PASSWORD
+    - name: SMTP_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-spree"
+          key: SMTP_PASSWORD
+  ## Read-only root: Rails writes only to /rails/tmp and /tmp (files go to S3).
+  ## Ruby's tmpdir must not be world-writable (an emptyDir is), hence the 700
+  ## work dir.
+  initContainers:
+    - name: init-tmp
+      image: "{{ .Values.image.registry }}/{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+      imagePullPolicy: IfNotPresent
+      command: [sh, -c, "mkdir -p /rails/tmp/work && chmod 700 /rails/tmp/work"]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+        seccompProfile:
+          type: RuntimeDefault
+      volumeMounts:
+        - name: rails-tmp
+          mountPath: /rails/tmp
+  extraVolumes:
+    - name: tmp
+      emptyDir: {}
+    - name: rails-tmp
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: tmp
+      mountPath: /tmp
+    - name: rails-tmp
+      mountPath: /rails/tmp
+
+## The shop (SvelteKit, adapter-node). It reaches Spree in the cluster; browsers
+## reach Spree at global.hosts.spree. ADDRESS_HEADER is where it reads the
+## buyer's address from, so Spree doesn't see every buyer as the shop's pod.
+## Probes stay TCP: with ADDRESS_HEADER set, a request without that header (a
+## kubelet HTTP probe) is an error.
+shop:
+  <<: *security
+  image:
+    registry: 517036156200.dkr.ecr.us-east-1.amazonaws.com
+    repository: theme-store-shop
+    tag: ""
+  command: [node, build]
+  ## The shop reads its publishable key at start: after changing the key, change
+  ## a value here to restart it.
+  podAnnotations: {}
+  replicaCount: 1
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  containerPorts:
+    http: 3000
+  service:
+    ports:
+      http: 80
+  resourcesPreset: none
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  nodeSelector:
+    role: applications
+  writableNextServer:
+    enabled: false
+  extraEnvVars:
+    - name: ADDRESS_HEADER
+      value: CF-Connecting-IP
+    - name: SPREE_API_URL
+      value: "http://{{ .Release.Name }}-spree"
+    - name: SPREE_PUBLIC_URL
+      value: "https://{{ .Values.global.hosts.spree }}"
+    - name: ORIGIN
+      value: "https://{{ .Values.global.hosts.shop }}"
+    - name: SPREE_PUBLISHABLE_KEY
+      valueFrom:
+        secretKeyRef:
+          name: "{{ .Release.Name }}-shop"
+          key: SPREE_PUBLISHABLE_KEY
+  extraVolumes:
+    - name: tmp
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: tmp
+      mountPath: /tmp

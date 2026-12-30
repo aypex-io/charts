@@ -1,0 +1,19 @@
+{{- /*
+The values a release can't do without. Each would otherwise render and only fail
+on the cluster: an empty bucket, say, lets Spree boot and then fail every upload.
+*/ -}}
+{{- if not .Values.global.hosts.shop }}
+{{- fail "global.hosts.shop is required: the store's public address" }}
+{{- end }}
+{{- if not .Values.global.hosts.spree }}
+{{- fail "global.hosts.spree is required: Spree's public address" }}
+{{- end }}
+{{- if not .Values.global.media.bucket }}
+{{- fail "global.media.bucket is required: the S3 bucket Spree keeps its files in" }}
+{{- end }}
+{{- if not .Values.spree.image.tag }}
+{{- fail "spree.image.tag is required: the Spree image to run" }}
+{{- end }}
+{{- if not .Values.shop.image.tag }}
+{{- fail "shop.image.tag is required: the shop image to run" }}
+{{- end }}

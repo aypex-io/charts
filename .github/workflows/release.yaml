@@ -10,6 +10,7 @@ on:
       - "revue-platform-v*"
       - "aypex-platform-v*"
       - "theme-demo-v*"
+      - "theme-store-v*"
 
 permissions:
   contents: read
