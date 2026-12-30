@@ -1,0 +1,28 @@
+{{- /*
+Where the barman-cloud plugin writes backups. The Cluster names it, and CNPG
+provisions nothing until it exists.
+*/ -}}
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: aws-s3
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "theme-store.labels" . | nindent 4 }}
+  annotations:
+    # Before the Cluster (-8): ArgoCD would otherwise wait on it for ever.
+    argocd.argoproj.io/sync-wave: "-9"
+spec:
+  configuration:
+    destinationPath: {{ .Values.database.backup.destinationPath }}
+    s3Credentials:
+      accessKeyId:
+        name: {{ .Release.Name }}-cnpg-backup
+        key: AWS_ACCESS_KEY_ID
+      secretAccessKey:
+        name: {{ .Release.Name }}-cnpg-backup
+        key: AWS_SECRET_ACCESS_KEY
+    wal:
+      compression: {{ .Values.database.backup.walCompression }}
+  retentionPolicy: {{ .Values.database.backup.retentionPolicy | quote }}
+  instanceSidecarConfiguration:
+    retentionPolicyIntervalSeconds: 1800

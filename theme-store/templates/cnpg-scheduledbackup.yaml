@@ -1,0 +1,19 @@
+{{- /*
+Base backups on a schedule, plus one as soon as this is created. The WAL between
+them is archived by the Cluster.
+*/ -}}
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ .Release.Name }}-db-backup
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "theme-store.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.database.backup.schedule | quote }}
+  immediate: true
+  backupOwnerReference: self
+  cluster:
+    name: {{ .Release.Name }}-db
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
