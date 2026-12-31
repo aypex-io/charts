@@ -4,10 +4,12 @@
 ## the backup targets, `aws-s3` and `restore-store`, and the database once
 ## global.database.name is set. gitops-aypex products/theme-store sets
 ## global.hosts, global.media.bucket, the image tags (Kargo rewrites
-## spree.image.tag and shop.image.tag) and robotsTag.
+## spree.image.tag and shop.image.tag) and robotsTag. A pull request's preview
+## is the same chart with global.preview on: see "Previews" in the README.
 ##
-## Don't set spree.extraEnvVars or shop.extraEnvVars in an overlay: Helm replaces
-## a list, so all of the chart's env would be lost.
+## Don't set spree.extraEnvVars, spree.command or shop.extraEnvVars in an
+## overlay: each holds all of the chart's settings for it, so setting one would
+## lose the rest. Overlays set maps only.
 
 global:
   ## Public hostnames, without https://. Each must sit under a gateway listener.
@@ -23,6 +25,13 @@ global:
   ## backups follow it too, and it's their folder in S3.
   database:
     name: ""
+  ## A pull request's preview: see "Previews" in the README. Off for prd.
+  preview:
+    enabled: false
+    ## The prefix of the Secrets a preview reads (<prefix>-spree, -shop and -s3),
+    ## made once for every preview. Empty = the release's own, which the chart
+    ## makes; a preview must set it.
+    secretsFrom: ""
 
 gateway:
   name: main
@@ -104,15 +113,36 @@ _security: &security
       type: RuntimeDefault
 
 ## Spree, one replica. Its entrypoint migrates (db:prepare, which also seeds a
-## new database) but only when the command is `bin/rails server`, so the command
-## keeps spree-entrypoint in front. Jobs run inside Puma.
+## new database) but only when its arguments contain `bin/rails server`, so the
+## command keeps spree-entrypoint in front. Jobs run inside Puma.
 spree:
+  ## Off renders no Spree, route or grant for it: a preview waits so until its
+  ## images exist.
+  enabled: true
   <<: *security
   image:
     registry: 517036156200.dkr.ecr.us-east-1.amazonaws.com
     repository: theme-store-spree
     tag: ""
-  command: [spree-entrypoint, ./bin/rails, server, "-b", "0.0.0.0", "-p", "3000"]
+  ## A template string, not a list, so a preview can seed before Puma starts
+  ## (see "Previews" in the README), and only start Puma if the seed succeeded.
+  ## Keep `bin/rails server` in both: the entrypoint looks for it before it
+  ## migrates.
+  command: |-
+    {{ if .Values.global.preview.enabled -}}
+    - spree-entrypoint
+    - sh
+    - -c
+    - "bin/rails theme_store:seed:preview && exec ./bin/rails server -b 0.0.0.0 -p 3000"
+    {{- else -}}
+    - spree-entrypoint
+    - ./bin/rails
+    - server
+    - -b
+    - 0.0.0.0
+    - -p
+    - "3000"
+    {{- end }}
   replicaCount: 1
   updateStrategy:
     type: RollingUpdate
@@ -138,74 +168,105 @@ spree:
     enabled: true
     failureThreshold: 30
     periodSeconds: 10
-  extraEnvVars:
+  ## A template string, not a list, so a preview can change it (see "Previews"
+  ## in the README). It's written as Helm prints a list, so the render is the
+  ## same as when it was one. It's also read by the parent chart (the
+  ## DATABASE_URL check), so it may use only .Values.global, .Release and the
+  ## theme-store.* helpers. Secrets come from <secretsFrom>-spree and
+  ## <secretsFrom>-s3, each key named after its env var.
+  extraEnvVars: |-
     - name: TMPDIR
       value: /rails/tmp/work
     - name: RAILS_LOG_LEVEL
       value: info
     - name: SPREE_HOST
-      value: "{{ .Values.global.hosts.spree }}"
+      value: '{{ .Values.global.hosts.spree }}'
     - name: SOLID_QUEUE_IN_PUMA
       value: "true"
     - name: MISSION_CONTROL_USER
       value: admin
+    {{- if .Values.global.preview.enabled }}
+    - name: THEME_STORE_PREVIEW
+      value: "true"
+    - name: THEME_STORE_SHOP_URL
+      value: 'https://{{ .Values.global.hosts.shop }}'
+    {{- else }}
     - name: SMTP_HOST
       value: smtp.resend.com
     - name: SMTP_PORT
       value: "587"
     - name: SMTP_USERNAME
       value: resend
+    {{- end }}
     - name: SMTP_FROM_ADDRESS
       value: themes@aypex.tech
     - name: AWS_REGION
-      value: "{{ .Values.global.media.region }}"
+      value: '{{ .Values.global.media.region }}'
     - name: AWS_BUCKET
-      value: "{{ .Values.global.media.bucket }}"
+      value: '{{ .Values.global.media.bucket }}'
     - name: AWS_ACCESS_KEY_ID
       valueFrom:
         secretKeyRef:
-          name: "{{ .Release.Name }}-s3"
           key: AWS_ACCESS_KEY_ID
+          name: '{{ include "theme-store.secretsFrom" . }}-s3'
     - name: AWS_SECRET_ACCESS_KEY
       valueFrom:
         secretKeyRef:
-          name: "{{ .Release.Name }}-s3"
           key: AWS_SECRET_ACCESS_KEY
+          name: '{{ include "theme-store.secretsFrom" . }}-s3'
     - name: DATABASE_URL
       valueFrom:
         secretKeyRef:
-          name: '{{ include "theme-store.dbName" . }}-app'
           key: uri
+          name: '{{ include "theme-store.dbName" . }}-app'
     - name: SECRET_KEY_BASE
       valueFrom:
         secretKeyRef:
-          name: "{{ .Release.Name }}-spree"
           key: SECRET_KEY_BASE
+          name: '{{ include "theme-store.secretsFrom" . }}-spree'
     - name: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
       valueFrom:
         secretKeyRef:
-          name: "{{ .Release.Name }}-spree"
           key: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+          name: '{{ include "theme-store.secretsFrom" . }}-spree'
     - name: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
       valueFrom:
         secretKeyRef:
-          name: "{{ .Release.Name }}-spree"
           key: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+          name: '{{ include "theme-store.secretsFrom" . }}-spree'
     - name: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
       valueFrom:
         secretKeyRef:
-          name: "{{ .Release.Name }}-spree"
           key: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+          name: '{{ include "theme-store.secretsFrom" . }}-spree'
     - name: MISSION_CONTROL_PASSWORD
       valueFrom:
         secretKeyRef:
-          name: "{{ .Release.Name }}-spree"
           key: MISSION_CONTROL_PASSWORD
+          name: '{{ include "theme-store.secretsFrom" . }}-spree'
+    {{- if .Values.global.preview.enabled }}
+    - name: SHOP_PUBLISHABLE_KEY
+      valueFrom:
+        secretKeyRef:
+          key: SHOP_PUBLISHABLE_KEY
+          name: '{{ include "theme-store.secretsFrom" . }}-spree'
+    - name: STRIPE_TEST_PUBLISHABLE_KEY
+      valueFrom:
+        secretKeyRef:
+          key: STRIPE_TEST_PUBLISHABLE_KEY
+          name: '{{ include "theme-store.secretsFrom" . }}-spree'
+    - name: STRIPE_TEST_SECRET_KEY
+      valueFrom:
+        secretKeyRef:
+          key: STRIPE_TEST_SECRET_KEY
+          name: '{{ include "theme-store.secretsFrom" . }}-spree'
+    {{- else }}
     - name: SMTP_PASSWORD
       valueFrom:
         secretKeyRef:
-          name: "{{ .Release.Name }}-spree"
           key: SMTP_PASSWORD
+          name: '{{ include "theme-store.secretsFrom" . }}-spree'
+    {{- end }}
   ## Read-only root: Rails writes only to /rails/tmp and /tmp (files go to S3).
   ## Ruby's tmpdir must not be world-writable (an emptyDir is), hence the 700
   ## work dir.
@@ -244,6 +305,7 @@ spree:
 ## Probes stay TCP: with ADDRESS_HEADER set, a request without that header (a
 ## kubelet HTTP probe) is an error.
 shop:
+  enabled: true   # as spree.enabled
   <<: *security
   image:
     registry: 517036156200.dkr.ecr.us-east-1.amazonaws.com
@@ -275,20 +337,22 @@ shop:
     role: applications
   writableNextServer:
     enabled: false
-  extraEnvVars:
+  ## A template string, as Spree's is, written as Helm prints a list. The key
+  ## comes from <secretsFrom>-shop.
+  extraEnvVars: |-
     - name: ADDRESS_HEADER
       value: CF-Connecting-IP
     - name: SPREE_API_URL
-      value: "http://{{ .Release.Name }}-spree"
+      value: http://{{ .Release.Name }}-spree
     - name: SPREE_PUBLIC_URL
-      value: "https://{{ .Values.global.hosts.spree }}"
+      value: https://{{ .Values.global.hosts.spree }}
     - name: ORIGIN
-      value: "https://{{ .Values.global.hosts.shop }}"
+      value: https://{{ .Values.global.hosts.shop }}
     - name: SPREE_PUBLISHABLE_KEY
       valueFrom:
         secretKeyRef:
-          name: "{{ .Release.Name }}-shop"
           key: SPREE_PUBLISHABLE_KEY
+          name: '{{ include "theme-store.secretsFrom" . }}-shop'
   extraVolumes:
     - name: tmp
       emptyDir: {}

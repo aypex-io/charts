@@ -11,11 +11,28 @@ on the cluster: an empty bucket, say, lets Spree boot and then fail every upload
 {{- if not .Values.global.media.bucket }}
 {{- fail "global.media.bucket is required: the S3 bucket Spree keeps its files in" }}
 {{- end }}
-{{- if not .Values.spree.image.tag }}
+{{- /*
+An image tag only for a workload that runs: a preview waits with both off until
+its images exist.
+*/ -}}
+{{- if and .Values.spree.enabled (not .Values.spree.image.tag) }}
 {{- fail "spree.image.tag is required: the Spree image to run" }}
 {{- end }}
-{{- if not .Values.shop.image.tag }}
+{{- if and .Values.shop.enabled (not .Values.shop.image.tag) }}
 {{- fail "shop.image.tag is required: the shop image to run" }}
+{{- end }}
+{{- /*
+A preview makes no Secrets of its own (externalsecrets.yaml), so it must name
+the shared ones. Outside a preview the chart makes the release's own, and Spree
+reading any others would never start.
+*/ -}}
+{{- with .Values.global.preview }}
+{{- if and .enabled (not .secretsFrom) }}
+{{- fail "global.preview.secretsFrom is required on a preview: the prefix of the Secrets every preview shares" }}
+{{- end }}
+{{- if and .secretsFrom (not .enabled) }}
+{{- fail "global.preview.secretsFrom is read only by a preview: the chart makes this release's own Secrets, so leave it empty" }}
+{{- end }}
 {{- end }}
 {{- /*
 The database's name is also the S3 folder its backups go in, so a recovery
@@ -48,7 +65,11 @@ without an error.
 */ -}}
 {{- $want := printf "%s-app/uri" $db }}
 {{- $got := "nowhere" }}
-{{- range .Values.spree.extraEnvVars }}
+{{- $env := .Values.spree.extraEnvVars }}
+{{- if kindIs "string" $env }}
+{{- $env = tpl $env $ | fromYamlArray }}
+{{- end }}
+{{- range $env }}
 {{- if eq .name "DATABASE_URL" }}
 {{- $ref := dig "valueFrom" "secretKeyRef" (dict) . }}
 {{- $got = printf "%s/%s" (tpl (printf "%v" ($ref.name | default "")) $) ($ref.key | default "") }}

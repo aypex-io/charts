@@ -1,0 +1,46 @@
+# A preview of pull request 1, as gitops-aypex products/theme-store/preview
+# renders it: preview/values.yaml with the per-PR file prs/pr-1.yaml applied
+# (both workloads on, with their image tags). The ApplicationSet passes each
+# PR's global.hosts; these are PR 1's, so the file renders alone, and
+# ci/check-previews.sh sets each release's own. The tags are made up.
+global:
+  hosts:
+    shop: themes-pr-1.aypex.tech
+    spree: themes-pr-1-spree.aypex.tech
+  preview:
+    enabled: true
+    secretsFrom: theme-store-preview
+  media:
+    bucket: theme-store-preview-media-eu-west-2-411653576501
+    region: eu-west-2
+robotsTag: "noindex, nofollow"
+database:
+  instances: 1
+  storageClass: ceph-block
+  size: 2Gi
+  walSize: 1Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+spree:
+  enabled: true
+  image:
+    repository: theme-store-spree-preview
+    tag: pr-1-00000042-0123456789abcdef0123456789abcdef01234567
+  resources:
+    requests:
+      cpu: 100m
+      memory: 768Mi
+  # Migrating and seeding a new database before Puma listens: 10 minutes.
+  startupProbe:
+    failureThreshold: 60
+shop:
+  enabled: true
+  image:
+    repository: theme-store-shop-preview
+    tag: pr-1-00000042-0123456789abcdef0123456789abcdef01234567
+  resources:
+    requests:
+      cpu: 25m
+      memory: 128Mi

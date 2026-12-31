@@ -2,7 +2,8 @@
 The store's database. initdb makes the database `spree` owned by `spree`; with
 database.restoredFrom it's made from that database's backups instead. Either way
 CNPG writes its password and `uri` to <name>-app. The barman-cloud plugin archives
-the WAL to the ObjectStore, in a folder named after the Cluster.
+the WAL to the ObjectStore, in a folder named after the Cluster. A preview's
+database keeps no backups: no plugin, and no ObjectStore for it to write to.
 */ -}}
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
@@ -47,10 +48,12 @@ spec:
   walStorage:
     size: {{ .Values.database.walSize }}
     storageClass: {{ .Values.database.storageClass }}
+  {{- if not .Values.global.preview.enabled }}
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true
       parameters:
         barmanObjectName: aws-s3
+  {{- end }}
   resources: {{- toYaml .Values.database.resources | nindent 4 }}
   affinity: {{- toYaml .Values.database.affinity | nindent 4 }}

@@ -45,3 +45,14 @@ externalClusters:
         barmanObjectName: {{ ternary "restore-store" "aws-s3" (not (empty .ctx.Values.database.restoreStore.bucket)) }}
         serverName: {{ .from }}
 {{- end -}}
+
+{{/*
+Whose Secrets the workloads read: global.preview.secretsFrom on a preview (the
+Secrets every preview shares, made once outside any release), or else the
+release's own, which externalsecrets.yaml makes. Like theme-store.dbName it reads
+only .Values.global and .Release, so the env strings rendered in the subcharts
+can use it.
+*/}}
+{{- define "theme-store.secretsFrom" -}}
+{{- .Values.global.preview.secretsFrom | default .Release.Name -}}
+{{- end -}}
