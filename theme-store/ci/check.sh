@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Renders the chart as gitops-aypex products/theme-store does for prd and checks
 # what the store depends on: Spree, the shop, the database and its backups, the
-# two routes and the grant. Run from the chart folder: bash ci/check.sh
+# two routes and the grant. Then the ways to restore the database from those
+# backups, and the restores it refuses. Run from the chart folder: bash ci/check.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
