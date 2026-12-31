@@ -1,12 +1,13 @@
 {{- /*
-The store's database. initdb makes the database `spree` owned by `spree`, and
-CNPG writes its password and `uri` to <release>-db-app. The barman-cloud plugin
-archives the WAL to the ObjectStore.
+The store's database. initdb makes the database `spree` owned by `spree`; with
+database.restoredFrom it's made from that database's backups instead. Either way
+CNPG writes its password and `uri` to <name>-app. The barman-cloud plugin archives
+the WAL to the ObjectStore, in a folder named after the Cluster.
 */ -}}
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
-  name: {{ .Release.Name }}-db
+  name: {{ include "theme-store.dbName" . }}
   namespace: {{ .Release.Namespace }}
   labels: {{- include "theme-store.labels" . | nindent 4 }}
   annotations:
@@ -32,10 +33,14 @@ spec:
     annotations:
       prometheus.io/scrape: "true"
       prometheus.io/port: "9187"
+  {{- if .Values.database.restoredFrom }}
+  {{- include "theme-store.dbFromBackup" (dict "ctx" . "from" .Values.database.restoredFrom) | nindent 2 }}
+  {{- else }}
   bootstrap:
     initdb:
       database: spree
       owner: spree
+  {{- end }}
   storage:
     size: {{ .Values.database.size }}
     storageClass: {{ .Values.database.storageClass }}

@@ -5,13 +5,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-prd=$(mktemp)
-open=$(mktemp)
-err=$(mktemp)
-trap 'rm -f "$prd" "$open" "$err"' EXIT
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+prd=$tmp/prd open=$tmp/open err=$tmp/err
 helm template t . --namespace theme-store-prd -f ci/prd-values.yaml > "$prd"
 # Opening day: the same release with robotsTag turned off.
 helm template t . --namespace theme-store-prd -f ci/prd-values.yaml --set robotsTag= > "$open"
+# The restores below are rendered as gitops-aypex names the release, so their
+# names are the real ones: the database is theme-store-db.
+render() { helm template theme-store . --namespace theme-store-prd -f ci/prd-values.yaml "$@"; }
 
 fail=0
 pass() { echo "ok   $1"; }
@@ -22,20 +24,25 @@ is() { # is <description> <got> <expected>
 q() { # q <rendered file> <kind> <name> <yq expression over the doc>
   yq "select(.kind == \"$2\" and .metadata.name == \"$3\")" "$1" | yq -r "$4"
 }
+on=$prd # the render that check and only read
 check() { # check <description> <kind> <name> <expression> <expected>
-  is "$1" "$(q "$prd" "$2" "$3" "$4")" "$5"
+  is "$1" "$(q "$on" "$2" "$3" "$4")" "$5"
 }
 only() { # only <kind> <expected names, comma-separated>
-  is "${1}s are exactly [$2]" "$(yq -r "select(.kind == \"$1\") | .metadata.name" "$prd" | grep -v -- '^---$' | sort | paste -sd, -)" "$2"
+  is "${1}s are exactly [$2]" "$(yq -r "select(.kind == \"$1\") | .metadata.name" "$on" | grep -v -- '^---$' | sort | paste -sd, -)" "$2"
+}
+fails() { # fails <description> <what the error must say> <render args>...
+  local what=$1 says=$2; shift 2
+  if render "$@" > /dev/null 2> "$err"; then
+    miss "$what: rendered"
+  elif grep -qF -- "$says" "$err"; then
+    pass "$what"
+  else
+    miss "$what: failed without [$says]: $(tail -1 "$err")"
+  fi
 }
 refuses() { # refuses <value>: with it emptied, the render fails and names it
-  if helm template t . --namespace theme-store-prd -f ci/prd-values.yaml --set "$1=" > /dev/null 2> "$err"; then
-    miss "refuses an empty $1: rendered"
-  elif grep -qF "$1 is required" "$err"; then
-    pass "refuses an empty $1"
-  else
-    miss "refuses an empty $1: failed without [$1 is required]: $(tail -1 "$err")"
-  fi
+  fails "refuses an empty $1" "$1 is required" --set "$1="
 }
 c=".spec.template.spec.containers[0]"
 env() { echo "$c.env[] | select(.name == \"$1\")"; }
@@ -143,6 +150,7 @@ check "db: ceph-block-r1" Cluster t-db '.spec.storage.storageClass + " " + .spec
 check "db: never both on one node" Cluster t-db '.spec.affinity | (.enablePodAntiAffinity | tostring) + " " + .topologyKey + " " + .podAntiAffinityType' 'true kubernetes.io/hostname required'
 check "db: postgres 18.7 by digest" Cluster t-db '.spec.imageName' ghcr.io/cloudnative-pg/postgresql:18.7-202611201711-standard-trixie@sha256:5827829071060876c4029650c04183e4ee562da3ebb9e88c914d67c8dc8669d6
 check "db: database spree, owned by spree" Cluster t-db '.spec.bootstrap.initdb | .database + " " + .owner' 'spree spree'
+check "db: made new, not from a backup" Cluster t-db '(.spec.bootstrap | keys | join(",")) + " " + (.spec | has("externalClusters") | tostring)' 'initdb false'
 check "db: barman-cloud archives the WAL" Cluster t-db '.spec.plugins[] | .name + " " + (.isWALArchiver | tostring) + " " + .parameters.barmanObjectName' 'barman-cloud.cloudnative-pg.io true aws-s3'
 check "db: before Spree, after its backup target" Cluster t-db '.metadata.annotations."argocd.argoproj.io/sync-wave"' -8
 check "db: never pruned" Cluster t-db '.metadata.annotations."argocd.argoproj.io/sync-options"' Prune=false
@@ -173,5 +181,22 @@ check "only routes in gateway may" ReferenceGrant t-gateway-to-services '[.spec.
 for v in global.hosts.shop global.hosts.spree global.media.bucket spree.image.tag shop.image.tag; do
   refuses "$v"
 done
+
+# Restoring the database. A real recovery: the database gets a new name and is
+# made from the old one's backups, and everything that named it follows.
+recover=(--set global.database.name=theme-store-db-2 --set database.restoredFrom=theme-store-db)
+on=$tmp/recovered; render "${recover[@]}" > "$on"
+db=(Cluster theme-store-db-2)
+only Cluster theme-store-db-2
+check "recovery: from a backup, not initdb" "${db[@]}" '.spec.bootstrap | keys | join(",")' recovery
+check "recovery: theme-store-db's backups in aws-s3" "${db[@]}" '.spec.bootstrap.recovery.source as $s | .spec.externalClusters[] | select(.name == $s) | .plugin.name + " " + .plugin.parameters.barmanObjectName + " " + .plugin.parameters.serverName' 'barman-cloud.cloudnative-pg.io aws-s3 theme-store-db'
+check "recovery: database spree, owned by spree" "${db[@]}" '.spec.bootstrap.recovery | .database + " " + .owner' 'spree spree'
+check "recovery: up to the newest change saved" "${db[@]}" '.spec.bootstrap.recovery | .source + " " + (has("recoveryTarget") | tostring)' 'backup false'
+check "recovery: archives its WAL to aws-s3, in a folder of its own name" "${db[@]}" '.spec.plugins[] | .name + " " + (.isWALArchiver | tostring) + " " + .parameters.barmanObjectName + " " + (.parameters.serverName // "own")' 'barman-cloud.cloudnative-pg.io true aws-s3 own'
+check "recovery: never pruned" "${db[@]}" '.metadata.annotations."argocd.argoproj.io/sync-options"' Prune=false
+check "recovery: Spree's DATABASE_URL follows the name" Deployment theme-store-spree "$(ref DATABASE_URL)" theme-store-db-2-app/uri
+only ScheduledBackup theme-store-db-2-backup
+check "recovery: backups of the new database" ScheduledBackup theme-store-db-2-backup '.spec.cluster.name' theme-store-db-2
+only ObjectStore aws-s3
 
 exit $fail

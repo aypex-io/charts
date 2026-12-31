@@ -17,6 +17,11 @@ global:
   media:
     bucket: ""
     region: eu-west-2
+  ## The database's name; empty = <release>-db (theme-store-db). A global
+  ## because Spree's env reads it: DATABASE_URL is the `uri` in <name>-app. The
+  ## backups follow it too, and it's their folder in S3.
+  database:
+    name: ""
 
 gateway:
   name: main
@@ -61,6 +66,9 @@ database:
     retentionPolicy: 14d
     walCompression: gzip
     schedule: "0 0 * * * *"
+  # Using a backup: see "Restoring the database" in the README.
+  # Real recovery: give global.database.name a new name, and restoredFrom the old one. Both stay set.
+  restoredFrom: ""
 
 _security: &security
   podSecurityContext:
@@ -153,7 +161,7 @@ spree:
     - name: DATABASE_URL
       valueFrom:
         secretKeyRef:
-          name: "{{ .Release.Name }}-db-app"
+          name: '{{ include "theme-store.dbName" . }}-app'
           key: uri
     - name: SECRET_KEY_BASE
       valueFrom:

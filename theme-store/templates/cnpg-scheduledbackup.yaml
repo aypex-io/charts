@@ -5,7 +5,7 @@ them is archived by the Cluster.
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
 metadata:
-  name: {{ .Release.Name }}-db-backup
+  name: {{ include "theme-store.dbName" . }}-backup
   namespace: {{ .Release.Namespace }}
   labels: {{- include "theme-store.labels" . | nindent 4 }}
 spec:
@@ -13,7 +13,7 @@ spec:
   immediate: true
   backupOwnerReference: self
   cluster:
-    name: {{ .Release.Name }}-db
+    name: {{ include "theme-store.dbName" . }}
   method: plugin
   pluginConfiguration:
     name: barman-cloud.cloudnative-pg.io
