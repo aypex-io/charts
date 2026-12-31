@@ -17,3 +17,32 @@ on the cluster: an empty bucket, say, lets Spree boot and then fail every upload
 {{- if not .Values.shop.image.tag }}
 {{- fail "shop.image.tag is required: the shop image to run" }}
 {{- end }}
+{{- /*
+The database's name is also the S3 folder its backups go in, so a recovery
+(which reads the old folder and then saves to its own) needs a new one.
+*/ -}}
+{{- $db := include "theme-store.dbName" . }}
+{{- if eq .Values.database.restoredFrom $db }}
+{{- fail (printf "database.restoredFrom must be another database: %s is this one. A recovery gives global.database.name a new name, which is also the S3 folder its backups go in" $db) }}
+{{- end }}
+{{- with .Values.database.restoreStore }}
+{{- if and (or .bucket .path .secret) (not (and .bucket .path .secret)) }}
+{{- fail "database.restoreStore needs all of bucket, path and secret, or none" }}
+{{- end }}
+{{- end }}
+{{- /*
+Spree must read this database's secret. The old database outlives a recovery
+(Prune=false), so a Spree still reading the old secret would run on old data
+without an error.
+*/ -}}
+{{- $want := printf "%s-app/uri" $db }}
+{{- $got := "nowhere" }}
+{{- range .Values.spree.extraEnvVars }}
+{{- if eq .name "DATABASE_URL" }}
+{{- $ref := dig "valueFrom" "secretKeyRef" (dict) . }}
+{{- $got = printf "%s/%s" (tpl (printf "%v" ($ref.name | default "")) $) ($ref.key | default "") }}
+{{- end }}
+{{- end }}
+{{- if ne $got $want }}
+{{- fail (printf "Spree's DATABASE_URL must come from %s, the database's secret; it comes from %s. Don't set spree.extraEnvVars in an overlay" $want $got) }}
+{{- end }}

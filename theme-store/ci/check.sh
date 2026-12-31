@@ -235,4 +235,18 @@ on=$tmp/recovered-from-copy; render "${recover[@]}" "${second[@]}" > "$on"
 check "second copy: a recovery reads from it" "${db[@]}" "$from" 'barman-cloud.cloudnative-pg.io restore-store theme-store-db'
 check "second copy: the recovered database saves to aws-s3" "${db[@]}" '.spec.plugins[] | .parameters.barmanObjectName' aws-s3
 
+# What a restore can't do
+same="database.restoredFrom must be another database"
+fails "refuses to recover a database from its own backups" "$same" --set database.restoredFrom=theme-store-db
+fails "refuses to recover a database from its own backups, name given" "$same" --set global.database.name=theme-store-db-2 --set database.restoredFrom=theme-store-db-2
+for some in bucket path secret bucket,path bucket,secret path,secret; do
+  IFS=, read -ra keys <<< "$some"
+  args=(); for k in "${keys[@]}"; do args+=(--set "database.restoreStore.$k=x"); done
+  fails "refuses a restoreStore with only $some" "database.restoreStore needs all of bucket, path and secret, or none" "${args[@]}"
+done
+fails "refuses a Spree that reads another database" "Spree's DATABASE_URL must come from theme-store-db-2-app/uri" \
+  --set global.database.name=theme-store-db-2 --set-json 'spree.extraEnvVars=[{"name":"DATABASE_URL","valueFrom":{"secretKeyRef":{"name":"theme-store-db-app","key":"uri"}}}]'
+fails "refuses a Spree with no DATABASE_URL" "Spree's DATABASE_URL must come from theme-store-db-app/uri" \
+  --set-json 'spree.extraEnvVars=[{"name":"TMPDIR","value":"/rails/tmp/work"}]'
+
 exit $fail
