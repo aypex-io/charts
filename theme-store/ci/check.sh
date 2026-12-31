@@ -201,4 +201,23 @@ only ObjectStore aws-s3
 on=$tmp/recovered-up-to; render "${recover[@]}" --set database.restoredUpTo=2026-12-28T14:30:00Z > "$on"
 check "recovery: up to restoredUpTo" "${db[@]}" '.spec.bootstrap.recovery.recoveryTarget.targetTime' 2026-12-28T14:30:00Z
 
+# A restore test: a temporary copy beside the live database, which it never touches.
+base=$tmp/base; render > "$base"
+on=$tmp/restore-test; render --set database.restoreTest.enabled=true > "$on"
+t=(Cluster theme-store-db-restore-test)
+from='.spec.bootstrap.recovery.source as $s | .spec.externalClusters[] | select(.name == $s) | .plugin.name + " " + .plugin.parameters.barmanObjectName + " " + .plugin.parameters.serverName'
+only Cluster theme-store-db,theme-store-db-restore-test
+check "restore test: one instance, no PDB" "${t[@]}" '(.spec.instances | tostring) + " " + (.spec.enablePDB | tostring)' '1 false'
+check "restore test: theme-store-db's backups in aws-s3" "${t[@]}" "$from" 'barman-cloud.cloudnative-pg.io aws-s3 theme-store-db'
+check "restore test: database spree, owned by spree" "${t[@]}" '.spec.bootstrap.recovery | .database + " " + .owner' 'spree spree'
+check "restore test: up to the newest change saved" "${t[@]}" '.spec.bootstrap.recovery | .source + " " + (has("recoveryTarget") | tostring)' 'backup false'
+check "restore test: archives nothing" "${t[@]}" '.metadata.name + " " + (.spec | has("plugins") | tostring)' 'theme-store-db-restore-test false'
+only ScheduledBackup theme-store-db-backup
+check "restore test: with the live database" "${t[@]}" '.metadata.annotations."argocd.argoproj.io/sync-wave"' -8
+check "restore test: deleted when turned off" "${t[@]}" '.metadata.name + " " + (.metadata.annotations."argocd.argoproj.io/sync-options" // "prunable")' 'theme-store-db-restore-test prunable'
+others='select(.metadata.name != "theme-store-db-restore-test")'
+is "restore test: the rest is as without it" "$(diff <(yq "$others" "$base") <(yq "$others" "$on") | head -5)" ""
+on=$tmp/restore-test-older; render --set database.restoreTest.enabled=true --set database.restoreTest.from=theme-store-db-0 --set database.restoreTest.upTo=2026-12-28T14:30:00Z > "$on"
+check "restore test: restoreTest.from's backups, up to restoreTest.upTo" "${t[@]}" '.spec.externalClusters[0].plugin.parameters.serverName + " " + .spec.bootstrap.recovery.recoveryTarget.targetTime' 'theme-store-db-0 2026-12-28T14:30:00Z'
+
 exit $fail
