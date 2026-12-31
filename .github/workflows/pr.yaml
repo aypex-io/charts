@@ -41,6 +41,13 @@ jobs:
         # with robotsTag set and turned off, and checks each setting the store
         # depends on. Uses the deps fetched above.
         run: bash theme-store/ci/check.sh
+      - name: Preview releases don't collide (theme-store)
+        # Renders theme-store as gitops-aypex products/theme-store/preview does
+        # for pull requests: two previews and one waiting for its images, in one
+        # namespace. Fails on any shared object name, a Secret outside the shared
+        # set, mail or anything of prd left in a preview, or a Spree that
+        # wouldn't migrate and seed before it serves. Uses the deps fetched above.
+        run: bash theme-store/ci/check-previews.sh
       - name: Preview releases don't collide (revue-platform)
         # Every Revue preview is its own release in the shared revue-preview
         # namespace. Renders two and fails on any shared object name. Uses the

@@ -1,9 +1,11 @@
 {{- /*
 One route per public host, in the shared gateway namespace, so each name carries
 the chart and the release. Spree's serves all of it: the dashboard, the API,
-product files and downloads.
+product files and downloads. Only for a workload that's on: a route to a Service
+that isn't there would fail every request.
 */ -}}
 {{- range $workload := list "spree" "shop" }}
+{{- if (index $.Values $workload).enabled }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -30,4 +32,5 @@ spec:
               - name: X-Robots-Tag
                 value: {{ . | quote }}
       {{- end }}
+{{- end }}
 {{- end }}

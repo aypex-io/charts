@@ -1,7 +1,8 @@
 {{- /*
 Base backups on a schedule, plus one as soon as this is created. The WAL between
-them is archived by the Cluster.
+them is archived by the Cluster. None on a preview.
 */ -}}
+{{- if not .Values.global.preview.enabled }}
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
 metadata:
@@ -17,3 +18,4 @@ spec:
   method: plugin
   pluginConfiguration:
     name: barman-cloud.cloudnative-pg.io
+{{- end }}

@@ -1,7 +1,9 @@
 {{- /*
 Where the barman-cloud plugin writes backups. The Cluster names it, and CNPG
-provisions nothing until it exists.
+provisions nothing until it exists. None on a preview, whose database keeps no
+backups (and whose namespace another preview shares: one aws-s3 each would clash).
 */ -}}
+{{- if not .Values.global.preview.enabled }}
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
 metadata:
@@ -26,3 +28,4 @@ spec:
   retentionPolicy: {{ .Values.database.backup.retentionPolicy | quote }}
   instanceSidecarConfiguration:
     retentionPolicyIntervalSeconds: 1800
+{{- end }}

@@ -1,5 +1,13 @@
 {{- /* Lets the routes, in the gateway namespace, reach these two Services, and
-       nothing else in this namespace. */ -}}
+       nothing else in this namespace. Only the Services of workloads that are
+       on, and no grant at all when neither is. */ -}}
+{{- $services := list }}
+{{- range $workload := list "spree" "shop" }}
+{{- if (index $.Values $workload).enabled }}
+{{- $services = append $services (printf "%s-%s" $.Release.Name $workload) }}
+{{- end }}
+{{- end }}
+{{- if $services }}
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
 metadata:
@@ -12,9 +20,9 @@ spec:
       kind: HTTPRoute
       namespace: {{ .Values.gateway.namespace }}
   to:
+    {{- range $services }}
     - group: ""
       kind: Service
-      name: {{ .Release.Name }}-spree
-    - group: ""
-      kind: Service
-      name: {{ .Release.Name }}-shop
+      name: {{ . }}
+    {{- end }}
+{{- end }}
