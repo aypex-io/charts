@@ -220,4 +220,19 @@ is "restore test: the rest is as without it" "$(diff <(yq "$others" "$base") <(y
 on=$tmp/restore-test-older; render --set database.restoreTest.enabled=true --set database.restoreTest.from=theme-store-db-0 --set database.restoreTest.upTo=2026-12-28T14:30:00Z > "$on"
 check "restore test: restoreTest.from's backups, up to restoreTest.upTo" "${t[@]}" '.spec.externalClusters[0].plugin.parameters.serverName + " " + .spec.bootstrap.recovery.recoveryTarget.targetTime' 'theme-store-db-0 2026-12-28T14:30:00Z'
 
+# Restoring from the second copy of the backups. The live database goes on saving to aws-s3.
+second=(--set database.restoreStore.bucket=data-backups-copy-eu-west-2-517036156200 --set database.restoreStore.path=pg/theme-store/prd --set database.restoreStore.secret=backup-copy-reader)
+store=(ObjectStore restore-store)
+on=$tmp/restore-test-from-copy; render "${second[@]}" --set database.restoreTest.enabled=true > "$on"
+only ObjectStore aws-s3,restore-store
+check "second copy: where it is" "${store[@]}" '.spec.configuration.destinationPath' s3://data-backups-copy-eu-west-2-517036156200/pg/theme-store/prd
+check "second copy: its reader's key" "${store[@]}" '.spec.configuration.s3Credentials | .accessKeyId.name + "/" + .accessKeyId.key + " " + .secretAccessKey.name + "/" + .secretAccessKey.key' 'backup-copy-reader/AWS_ACCESS_KEY_ID backup-copy-reader/AWS_SECRET_ACCESS_KEY'
+check "second copy: nothing deletes from it" "${store[@]}" '.metadata.name + " " + (.spec | has("retentionPolicy") | tostring)' 'restore-store false'
+check "second copy: before the databases that read it" "${store[@]}" '.metadata.annotations."argocd.argoproj.io/sync-wave"' -9
+check "second copy: the restore test reads from it" "${t[@]}" "$from" 'barman-cloud.cloudnative-pg.io restore-store theme-store-db'
+check "second copy: the live database goes on saving to aws-s3" Cluster theme-store-db '.spec.plugins[] | .parameters.barmanObjectName' aws-s3
+on=$tmp/recovered-from-copy; render "${recover[@]}" "${second[@]}" > "$on"
+check "second copy: a recovery reads from it" "${db[@]}" "$from" 'barman-cloud.cloudnative-pg.io restore-store theme-store-db'
+check "second copy: the recovered database saves to aws-s3" "${db[@]}" '.spec.plugins[] | .parameters.barmanObjectName' aws-s3
+
 exit $fail
