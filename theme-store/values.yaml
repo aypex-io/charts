@@ -69,6 +69,7 @@ database:
   # Using a backup: see "Restoring the database" in the README.
   # Real recovery: give global.database.name a new name, and restoredFrom the old one. Both stay set.
   restoredFrom: ""
+  restoredUpTo: ""   # stop at this time, as "2026-12-28T14:30:00Z"; empty = the newest change saved
 
 _security: &security
   podSecurityContext:

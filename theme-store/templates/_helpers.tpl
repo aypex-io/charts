@@ -20,9 +20,10 @@ chart) has too, so Spree always reads the secret of the Cluster made here.
 
 {{/*
 Make a database from another one's backups. Only read when the database is first
-made. `from` is the name of the database that saved them. CNPG writes the owner's
-new password and `uri` to <name>-app, as initdb does.
-Args: (dict "ctx" . "from" <name>)
+made. `from` is the name of the database that saved them; `upTo` stops there, or
+empty takes everything saved. CNPG writes the owner's new password and `uri` to
+<name>-app, as initdb does.
+Args: (dict "ctx" . "from" <name> "upTo" <time>)
 */}}
 {{- define "theme-store.dbFromBackup" -}}
 bootstrap:
@@ -31,6 +32,10 @@ bootstrap:
     # Named, or CNPG adds an empty database called "app".
     database: spree
     owner: spree
+    {{- with .upTo }}
+    recoveryTarget:
+      targetTime: {{ . | quote }}
+    {{- end }}
 externalClusters:
   - name: backup
     plugin:

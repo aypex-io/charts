@@ -34,7 +34,7 @@ spec:
       prometheus.io/scrape: "true"
       prometheus.io/port: "9187"
   {{- if .Values.database.restoredFrom }}
-  {{- include "theme-store.dbFromBackup" (dict "ctx" . "from" .Values.database.restoredFrom) | nindent 2 }}
+  {{- include "theme-store.dbFromBackup" (dict "ctx" . "from" .Values.database.restoredFrom "upTo" .Values.database.restoredUpTo) | nindent 2 }}
   {{- else }}
   bootstrap:
     initdb:

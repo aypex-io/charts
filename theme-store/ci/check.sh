@@ -198,5 +198,7 @@ check "recovery: Spree's DATABASE_URL follows the name" Deployment theme-store-s
 only ScheduledBackup theme-store-db-2-backup
 check "recovery: backups of the new database" ScheduledBackup theme-store-db-2-backup '.spec.cluster.name' theme-store-db-2
 only ObjectStore aws-s3
+on=$tmp/recovered-up-to; render "${recover[@]}" --set database.restoredUpTo=2026-12-28T14:30:00Z > "$on"
+check "recovery: up to restoredUpTo" "${db[@]}" '.spec.bootstrap.recovery.recoveryTarget.targetTime' 2026-12-28T14:30:00Z
 
 exit $fail
