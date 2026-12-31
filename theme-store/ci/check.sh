@@ -251,8 +251,18 @@ fails "refuses a Spree with no DATABASE_URL" "Spree's DATABASE_URL must come fro
   --set-json 'spree.extraEnvVars=[{"name":"TMPDIR","value":"/rails/tmp/work"}]'
 # A restore test left on through a recovery would read the new database's
 # backups, which don't exist until after ArgoCD has waited on the test for ever.
-fails "refuses a restore test of a recovered database that has no backups yet" "database.restoreTest.from must name the database a recovery reads from" \
+# The render can't tell that from a recovery long finished, so while restoredFrom
+# is set, restoreTest.from must say which database to test.
+fails "refuses a restore test with no restoreTest.from while restoredFrom is set" \
+  "While database.restoredFrom is set, name the database to test in database.restoreTest.from: the live one, theme-store-db-2, once it has its first backup, or theme-store-db to test the old backups" \
   "${recover[@]}" --set database.restoreTest.enabled=true
+on=$tmp/recovered-test-live
+if render "${recover[@]}" --set database.restoreTest.enabled=true --set database.restoreTest.from=theme-store-db-2 > "$on" 2> "$err"; then
+  pass "renders a restore test of the live database after a recovery"
+else
+  miss "renders a restore test of the live database after a recovery: $(grep -m1 '^Error' "$err")"
+fi
+check "recovery: the restore test reads the live database's backups" Cluster theme-store-db-2-restore-test "$from" 'barman-cloud.cloudnative-pg.io aws-s3 theme-store-db-2'
 on=$tmp/recovered-with-test
 if render "${recover[@]}" --set database.restoreTest.enabled=true --set database.restoreTest.from=theme-store-db > "$on" 2> "$err"; then
   pass "renders a restore test of the old database during a recovery"

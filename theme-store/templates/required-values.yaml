@@ -33,7 +33,7 @@ wait for ever and Spree would stay on the old database.
 */ -}}
 {{- with .Values.database }}
 {{- if and .restoredFrom .restoreTest.enabled (not .restoreTest.from) }}
-{{- fail (printf "database.restoreTest.from must name the database a recovery reads from: %s has no backups yet. Set it to %s, or turn the restore test off" $db .restoredFrom) }}
+{{- fail (printf "While database.restoredFrom is set, name the database to test in database.restoreTest.from: the live one, %s, once it has its first backup, or %s to test the old backups" $db .restoredFrom) }}
 {{- end }}
 {{- end }}
 {{- with .Values.database.restoreStore }}
