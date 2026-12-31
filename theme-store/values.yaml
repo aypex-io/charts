@@ -32,11 +32,30 @@ global:
     ## made once for every preview. Empty = the release's own, which the chart
     ## makes; a preview must set it.
     secretsFrom: ""
+  ## Which store this is. The defaults are the theme store's; another store built
+  ## from the same Spree and shop sets its own, with its hosts, images, bundle and
+  ## backup path. See "Another store" in the README. A global because Spree's env
+  ## and command read it.
+  store:
+    name: theme-store                    # in the labels and the routes' names
+    envPrefix: THEME_STORE               # a preview's <prefix>_PREVIEW and <prefix>_SHOP_URL
+    mailFrom: themes@aypex.tech          # SMTP_FROM_ADDRESS
+    previewSeedTask: theme_store:seed:preview
+    ## The payment provider's test keys: env vars a preview's Spree reads from
+    ## <secretsFrom>-spree. A list, so an overlay replaces it whole.
+    previewPaymentKeys:
+      - STRIPE_TEST_PUBLISHABLE_KEY
+      - STRIPE_TEST_SECRET_KEY
 
 gateway:
   name: main
   namespace: gateway
   sectionName: wildcard-aypex-tech-https
+  ## One route's own listener, when the two hosts don't share one: a domain's apex
+  ## and its subdomains are separate listeners. Empty = sectionName above.
+  sectionNames:
+    shop: ""
+    spree: ""
 
 ## When set, everything both routes return carries it as X-Robots-Tag, to keep
 ## the store out of search results until it opens. Empty sends no header.
@@ -133,7 +152,7 @@ spree:
     - spree-entrypoint
     - sh
     - -c
-    - "bin/rails theme_store:seed:preview && exec ./bin/rails server -b 0.0.0.0 -p 3000"
+    - "bin/rails {{ .Values.global.store.previewSeedTask }} && exec ./bin/rails server -b 0.0.0.0 -p 3000"
     {{- else -}}
     - spree-entrypoint
     - ./bin/rails
@@ -186,9 +205,9 @@ spree:
     - name: MISSION_CONTROL_USER
       value: admin
     {{- if .Values.global.preview.enabled }}
-    - name: THEME_STORE_PREVIEW
+    - name: {{ .Values.global.store.envPrefix }}_PREVIEW
       value: "true"
-    - name: THEME_STORE_SHOP_URL
+    - name: {{ .Values.global.store.envPrefix }}_SHOP_URL
       value: 'https://{{ .Values.global.hosts.shop }}'
     {{- else }}
     - name: SMTP_HOST
@@ -199,7 +218,7 @@ spree:
       value: resend
     {{- end }}
     - name: SMTP_FROM_ADDRESS
-      value: themes@aypex.tech
+      value: {{ .Values.global.store.mailFrom }}
     - name: AWS_REGION
       value: '{{ .Values.global.media.region }}'
     - name: AWS_BUCKET
@@ -250,16 +269,13 @@ spree:
         secretKeyRef:
           key: SHOP_PUBLISHABLE_KEY
           name: '{{ include "theme-store.secretsFrom" . }}-spree'
-    - name: STRIPE_TEST_PUBLISHABLE_KEY
+    {{- range .Values.global.store.previewPaymentKeys }}
+    - name: {{ . }}
       valueFrom:
         secretKeyRef:
-          key: STRIPE_TEST_PUBLISHABLE_KEY
-          name: '{{ include "theme-store.secretsFrom" . }}-spree'
-    - name: STRIPE_TEST_SECRET_KEY
-      valueFrom:
-        secretKeyRef:
-          key: STRIPE_TEST_SECRET_KEY
-          name: '{{ include "theme-store.secretsFrom" . }}-spree'
+          key: {{ . }}
+          name: '{{ include "theme-store.secretsFrom" $ }}-spree'
+    {{- end }}
     {{- else }}
     - name: SMTP_PASSWORD
       valueFrom:

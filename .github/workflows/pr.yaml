@@ -48,6 +48,12 @@ jobs:
         # set, mail or anything of prd left in a preview, or a Spree that
         # wouldn't migrate and seed before it serves. Uses the deps fetched above.
         run: bash theme-store/ci/check-previews.sh
+      - name: Another store on the same chart (theme-store)
+        # Renders theme-store as a different store, live and as a preview. Fails if
+        # a name, address, key or backup folder of the theme store's is left in it,
+        # or if its two routes don't take their own listeners. Uses the deps
+        # fetched above.
+        run: bash theme-store/ci/check-other-store.sh
       - name: Preview releases don't collide (revue-platform)
         # Every Revue preview is its own release in the shared revue-preview
         # namespace. Renders two and fails on any shared object name. Uses the

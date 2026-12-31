@@ -23,11 +23,32 @@ request: see [Previews](#previews).
 | `global.database.name` | The database's name. Empty means `<release>-db`, which is `theme-store-db`. Change it only for a recovery (see below). |
 | `global.preview.enabled` | Off for prd. On makes the release a pull request's preview (see below). |
 | `global.preview.secretsFrom` | On a preview, the prefix of the Secrets it reads, which every preview shares. Empty means the release's own, which the chart makes. Required on a preview, and refused otherwise. |
+| `global.store.*`, `gateway.sectionName(s)` | Which store this is. The defaults are the theme store's: see [Another store](#another-store). |
 | `spree.enabled`, `shop.enabled` | On for prd. Off renders no workload, route or grant for it, and its image tag isn't required. |
 
 Don't set `spree.extraEnvVars`, `spree.command` or `shop.extraEnvVars` in an overlay. Each is a
 template string holding all of the chart's settings for it, so setting one would lose the rest.
 Overlays set maps only.
+
+## Another store
+
+Any store built from the same Spree and SvelteKit shop can run on this chart. It sets, as maps in
+its overlay:
+
+| Value | What it is |
+|---|---|
+| `global.store.name` | In the labels and the routes' names, which share the gateway's namespace |
+| `global.store.envPrefix` | A preview's Spree reads `<prefix>_PREVIEW` and `<prefix>_SHOP_URL` |
+| `global.store.mailFrom` | `SMTP_FROM_ADDRESS` |
+| `global.store.previewSeedTask` | The rake task a preview's Spree runs before it serves |
+| `global.store.previewPaymentKeys` | The payment provider's test keys, read from `<secretsFrom>-spree` |
+| `gateway.sectionName`, `gateway.sectionNames.{shop,spree}` | The listeners. An apex and its subdomains are separate ones |
+| `spree.image.repository`, `shop.image.repository` | Its images |
+| `externalSecrets.bundle`, `externalSecrets.s3` | Its keys |
+| `database.backup.destinationPath` | Its own folder. **Two stores must never share one** |
+
+`ci/other-store-values.yaml` is such a store, and `ci/check-other-store.sh` fails if anything of the
+theme store's is left in it.
 
 ## Restoring the database
 
@@ -99,4 +120,5 @@ helm dependency update
 helm lint .
 bash ci/check.sh
 bash ci/check-previews.sh
+bash ci/check-other-store.sh
 ```
