@@ -1,0 +1,32 @@
+{{- if .Values.database.restoreTest.enabled }}
+{{- /*
+A temporary copy of the database, made from its backups, to test them or to look
+at older data. Nothing uses it, it saves no backups of its own, and turning it off
+deletes it: unlike the live database it isn't Prune=false. A real recovery sets
+database.restoredFrom instead. See "Restoring the database" in the README.
+*/}}
+{{- $db := include "theme-store.dbName" . }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $db }}-restore-test
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "theme-store.labels" . | nindent 4 }}
+  annotations:
+    # With the live database, not after it: ArgoCD goes no further while that one
+    # is broken, which is when this may be wanted.
+    argocd.argoproj.io/sync-wave: "-8"
+spec:
+  instances: 1
+  imageName: {{ .Values.database.imageName }}
+  enablePDB: false
+  enableSuperuserAccess: false
+  {{- include "theme-store.dbFromBackup" (dict "ctx" . "from" (.Values.database.restoreTest.from | default $db) "upTo" .Values.database.restoreTest.upTo) | nindent 2 }}
+  storage:
+    size: {{ .Values.database.size }}
+    storageClass: {{ .Values.database.storageClass }}
+  walStorage:
+    size: {{ .Values.database.walSize }}
+    storageClass: {{ .Values.database.storageClass }}
+  resources: {{- toYaml .Values.database.resources | nindent 4 }}
+{{- end }}

@@ -1,0 +1,29 @@
+{{- with .Values.database.restoreStore }}
+{{- if .bucket }}
+{{- /*
+Another place to restore from, such as the second copy of the backups. Only read:
+no database saves here, and with no retentionPolicy nothing here is ever deleted.
+*/}}
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: restore-store
+  namespace: {{ $.Release.Namespace }}
+  labels: {{- include "theme-store.labels" $ | nindent 4 }}
+  annotations:
+    # Before the databases that read it (-8), which can't start without it.
+    argocd.argoproj.io/sync-wave: "-9"
+spec:
+  configuration:
+    destinationPath: s3://{{ .bucket }}/{{ .path }}
+    s3Credentials:
+      accessKeyId:
+        name: {{ .secret }}
+        key: AWS_ACCESS_KEY_ID
+      secretAccessKey:
+        name: {{ .secret }}
+        key: AWS_SECRET_ACCESS_KEY
+    wal:
+      compression: {{ $.Values.database.backup.walCompression }}
+{{- end }}
+{{- end }}

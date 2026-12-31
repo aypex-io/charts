@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # Renders the chart as gitops-aypex products/theme-store does for prd and checks
 # what the store depends on: Spree, the shop, the database and its backups, the
-# two routes and the grant. Run from the chart folder: bash ci/check.sh
+# two routes and the grant. Then the ways to restore the database from those
+# backups, and the restores it refuses. Run from the chart folder: bash ci/check.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-prd=$(mktemp)
-open=$(mktemp)
-err=$(mktemp)
-trap 'rm -f "$prd" "$open" "$err"' EXIT
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+prd=$tmp/prd open=$tmp/open err=$tmp/err
 helm template t . --namespace theme-store-prd -f ci/prd-values.yaml > "$prd"
 # Opening day: the same release with robotsTag turned off.
 helm template t . --namespace theme-store-prd -f ci/prd-values.yaml --set robotsTag= > "$open"
+# The restores below are rendered as gitops-aypex names the release, so their
+# names are the real ones: the database is theme-store-db.
+render() { helm template theme-store . --namespace theme-store-prd -f ci/prd-values.yaml "$@"; }
 
 fail=0
 pass() { echo "ok   $1"; }
@@ -22,20 +25,25 @@ is() { # is <description> <got> <expected>
 q() { # q <rendered file> <kind> <name> <yq expression over the doc>
   yq "select(.kind == \"$2\" and .metadata.name == \"$3\")" "$1" | yq -r "$4"
 }
+on=$prd # the render that check and only read
 check() { # check <description> <kind> <name> <expression> <expected>
-  is "$1" "$(q "$prd" "$2" "$3" "$4")" "$5"
+  is "$1" "$(q "$on" "$2" "$3" "$4")" "$5"
 }
 only() { # only <kind> <expected names, comma-separated>
-  is "${1}s are exactly [$2]" "$(yq -r "select(.kind == \"$1\") | .metadata.name" "$prd" | grep -v -- '^---$' | sort | paste -sd, -)" "$2"
+  is "${1}s are exactly [$2]" "$(yq -r "select(.kind == \"$1\") | .metadata.name" "$on" | grep -v -- '^---$' | sort | paste -sd, -)" "$2"
+}
+fails() { # fails <description> <what the error must say> <render args>...
+  local what=$1 says=$2; shift 2
+  if render "$@" > /dev/null 2> "$err"; then
+    miss "$what: rendered"
+  elif grep -qF -- "$says" "$err"; then
+    pass "$what"
+  else
+    miss "$what: failed without [$says]: $(tail -1 "$err")"
+  fi
 }
 refuses() { # refuses <value>: with it emptied, the render fails and names it
-  if helm template t . --namespace theme-store-prd -f ci/prd-values.yaml --set "$1=" > /dev/null 2> "$err"; then
-    miss "refuses an empty $1: rendered"
-  elif grep -qF "$1 is required" "$err"; then
-    pass "refuses an empty $1"
-  else
-    miss "refuses an empty $1: failed without [$1 is required]: $(tail -1 "$err")"
-  fi
+  fails "refuses an empty $1" "$1 is required" --set "$1="
 }
 c=".spec.template.spec.containers[0]"
 env() { echo "$c.env[] | select(.name == \"$1\")"; }
@@ -143,6 +151,7 @@ check "db: ceph-block-r1" Cluster t-db '.spec.storage.storageClass + " " + .spec
 check "db: never both on one node" Cluster t-db '.spec.affinity | (.enablePodAntiAffinity | tostring) + " " + .topologyKey + " " + .podAntiAffinityType' 'true kubernetes.io/hostname required'
 check "db: postgres 18.7 by digest" Cluster t-db '.spec.imageName' ghcr.io/cloudnative-pg/postgresql:18.7-202611201711-standard-trixie@sha256:5827829071060876c4029650c04183e4ee562da3ebb9e88c914d67c8dc8669d6
 check "db: database spree, owned by spree" Cluster t-db '.spec.bootstrap.initdb | .database + " " + .owner' 'spree spree'
+check "db: made new, not from a backup" Cluster t-db '(.spec.bootstrap | keys | join(",")) + " " + (.spec | has("externalClusters") | tostring)' 'initdb false'
 check "db: barman-cloud archives the WAL" Cluster t-db '.spec.plugins[] | .name + " " + (.isWALArchiver | tostring) + " " + .parameters.barmanObjectName' 'barman-cloud.cloudnative-pg.io true aws-s3'
 check "db: before Spree, after its backup target" Cluster t-db '.metadata.annotations."argocd.argoproj.io/sync-wave"' -8
 check "db: never pruned" Cluster t-db '.metadata.annotations."argocd.argoproj.io/sync-options"' Prune=false
@@ -173,5 +182,93 @@ check "only routes in gateway may" ReferenceGrant t-gateway-to-services '[.spec.
 for v in global.hosts.shop global.hosts.spree global.media.bucket spree.image.tag shop.image.tag; do
   refuses "$v"
 done
+
+# Restoring the database. A real recovery: the database gets a new name and is
+# made from the old one's backups, and everything that named it follows.
+recover=(--set global.database.name=theme-store-db-2 --set database.restoredFrom=theme-store-db)
+on=$tmp/recovered; render "${recover[@]}" > "$on"
+db=(Cluster theme-store-db-2)
+only Cluster theme-store-db-2
+check "recovery: from a backup, not initdb" "${db[@]}" '.spec.bootstrap | keys | join(",")' recovery
+check "recovery: theme-store-db's backups in aws-s3" "${db[@]}" '.spec.bootstrap.recovery.source as $s | .spec.externalClusters[] | select(.name == $s) | .plugin.name + " " + .plugin.parameters.barmanObjectName + " " + .plugin.parameters.serverName' 'barman-cloud.cloudnative-pg.io aws-s3 theme-store-db'
+check "recovery: database spree, owned by spree" "${db[@]}" '.spec.bootstrap.recovery | .database + " " + .owner' 'spree spree'
+check "recovery: up to the newest change saved" "${db[@]}" '.spec.bootstrap.recovery | .source + " " + (has("recoveryTarget") | tostring)' 'backup false'
+check "recovery: archives its WAL to aws-s3, in a folder of its own name" "${db[@]}" '.spec.plugins[] | .name + " " + (.isWALArchiver | tostring) + " " + .parameters.barmanObjectName + " " + (.parameters.serverName // "own")' 'barman-cloud.cloudnative-pg.io true aws-s3 own'
+check "recovery: never pruned" "${db[@]}" '.metadata.annotations."argocd.argoproj.io/sync-options"' Prune=false
+check "recovery: Spree's DATABASE_URL follows the name" Deployment theme-store-spree "$(ref DATABASE_URL)" theme-store-db-2-app/uri
+only ScheduledBackup theme-store-db-2-backup
+check "recovery: backups of the new database" ScheduledBackup theme-store-db-2-backup '.spec.cluster.name' theme-store-db-2
+only ObjectStore aws-s3
+on=$tmp/recovered-up-to; render "${recover[@]}" --set database.restoredUpTo=2026-12-28T14:30:00Z > "$on"
+check "recovery: up to restoredUpTo" "${db[@]}" '.spec.bootstrap.recovery.recoveryTarget.targetTime' 2026-12-28T14:30:00Z
+
+# A restore test: a temporary copy beside the live database, which it never touches.
+base=$tmp/base; render > "$base"
+on=$tmp/restore-test; render --set database.restoreTest.enabled=true > "$on"
+t=(Cluster theme-store-db-restore-test)
+from='.spec.bootstrap.recovery.source as $s | .spec.externalClusters[] | select(.name == $s) | .plugin.name + " " + .plugin.parameters.barmanObjectName + " " + .plugin.parameters.serverName'
+only Cluster theme-store-db,theme-store-db-restore-test
+check "restore test: one instance, no PDB" "${t[@]}" '(.spec.instances | tostring) + " " + (.spec.enablePDB | tostring)' '1 false'
+check "restore test: theme-store-db's backups in aws-s3" "${t[@]}" "$from" 'barman-cloud.cloudnative-pg.io aws-s3 theme-store-db'
+check "restore test: database spree, owned by spree" "${t[@]}" '.spec.bootstrap.recovery | .database + " " + .owner' 'spree spree'
+check "restore test: up to the newest change saved" "${t[@]}" '.spec.bootstrap.recovery | .source + " " + (has("recoveryTarget") | tostring)' 'backup false'
+check "restore test: archives nothing" "${t[@]}" '.metadata.name + " " + (.spec | has("plugins") | tostring)' 'theme-store-db-restore-test false'
+only ScheduledBackup theme-store-db-backup
+check "restore test: with the live database" "${t[@]}" '.metadata.annotations."argocd.argoproj.io/sync-wave"' -8
+check "restore test: deleted when turned off" "${t[@]}" '.metadata.name + " " + (.metadata.annotations."argocd.argoproj.io/sync-options" // "prunable")' 'theme-store-db-restore-test prunable'
+others='select(.metadata.name != "theme-store-db-restore-test")'
+is "restore test: the rest is as without it" "$(diff <(yq "$others" "$base") <(yq "$others" "$on") | head -5)" ""
+on=$tmp/restore-test-older; render --set database.restoreTest.enabled=true --set database.restoreTest.from=theme-store-db-0 --set database.restoreTest.upTo=2026-12-28T14:30:00Z > "$on"
+check "restore test: restoreTest.from's backups, up to restoreTest.upTo" "${t[@]}" '.spec.externalClusters[0].plugin.parameters.serverName + " " + .spec.bootstrap.recovery.recoveryTarget.targetTime' 'theme-store-db-0 2026-12-28T14:30:00Z'
+
+# Restoring from the second copy of the backups. The live database goes on saving to aws-s3.
+second=(--set database.restoreStore.bucket=data-backups-copy-eu-west-2-517036156200 --set database.restoreStore.path=pg/theme-store/prd --set database.restoreStore.secret=backup-copy-reader)
+store=(ObjectStore restore-store)
+on=$tmp/restore-test-from-copy; render "${second[@]}" --set database.restoreTest.enabled=true > "$on"
+only ObjectStore aws-s3,restore-store
+check "second copy: where it is" "${store[@]}" '.spec.configuration.destinationPath' s3://data-backups-copy-eu-west-2-517036156200/pg/theme-store/prd
+check "second copy: its reader's key" "${store[@]}" '.spec.configuration.s3Credentials | .accessKeyId.name + "/" + .accessKeyId.key + " " + .secretAccessKey.name + "/" + .secretAccessKey.key' 'backup-copy-reader/AWS_ACCESS_KEY_ID backup-copy-reader/AWS_SECRET_ACCESS_KEY'
+check "second copy: nothing deletes from it" "${store[@]}" '.metadata.name + " " + (.spec | has("retentionPolicy") | tostring)' 'restore-store false'
+check "second copy: before the databases that read it" "${store[@]}" '.metadata.annotations."argocd.argoproj.io/sync-wave"' -9
+check "second copy: the restore test reads from it" "${t[@]}" "$from" 'barman-cloud.cloudnative-pg.io restore-store theme-store-db'
+check "second copy: the live database goes on saving to aws-s3" Cluster theme-store-db '.spec.plugins[] | .parameters.barmanObjectName' aws-s3
+on=$tmp/recovered-from-copy; render "${recover[@]}" "${second[@]}" > "$on"
+check "second copy: a recovery reads from it" "${db[@]}" "$from" 'barman-cloud.cloudnative-pg.io restore-store theme-store-db'
+check "second copy: the recovered database saves to aws-s3" "${db[@]}" '.spec.plugins[] | .parameters.barmanObjectName' aws-s3
+
+# What a restore can't do
+same="database.restoredFrom must be another database"
+fails "refuses to recover a database from its own backups" "$same" --set database.restoredFrom=theme-store-db
+fails "refuses to recover a database from its own backups, name given" "$same" --set global.database.name=theme-store-db-2 --set database.restoredFrom=theme-store-db-2
+for some in bucket path secret bucket,path bucket,secret path,secret; do
+  IFS=, read -ra keys <<< "$some"
+  args=(); for k in "${keys[@]}"; do args+=(--set "database.restoreStore.$k=x"); done
+  fails "refuses a restoreStore with only $some" "database.restoreStore needs all of bucket, path and secret, or none" "${args[@]}"
+done
+fails "refuses a Spree that reads another database" "Spree's DATABASE_URL must come from theme-store-db-2-app/uri" \
+  --set global.database.name=theme-store-db-2 --set-json 'spree.extraEnvVars=[{"name":"DATABASE_URL","valueFrom":{"secretKeyRef":{"name":"theme-store-db-app","key":"uri"}}}]'
+fails "refuses a Spree with no DATABASE_URL" "Spree's DATABASE_URL must come from theme-store-db-app/uri" \
+  --set-json 'spree.extraEnvVars=[{"name":"TMPDIR","value":"/rails/tmp/work"}]'
+# A restore test left on through a recovery would read the new database's
+# backups, which don't exist until after ArgoCD has waited on the test for ever.
+# The render can't tell that from a recovery long finished, so while restoredFrom
+# is set, restoreTest.from must say which database to test.
+fails "refuses a restore test with no restoreTest.from while restoredFrom is set" \
+  "While database.restoredFrom is set, name the database to test in database.restoreTest.from: the live one, theme-store-db-2, once it has its first backup, or theme-store-db to test the old backups" \
+  "${recover[@]}" --set database.restoreTest.enabled=true
+on=$tmp/recovered-test-live
+if render "${recover[@]}" --set database.restoreTest.enabled=true --set database.restoreTest.from=theme-store-db-2 > "$on" 2> "$err"; then
+  pass "renders a restore test of the live database after a recovery"
+else
+  miss "renders a restore test of the live database after a recovery: $(grep -m1 '^Error' "$err")"
+fi
+check "recovery: the restore test reads the live database's backups" Cluster theme-store-db-2-restore-test "$from" 'barman-cloud.cloudnative-pg.io aws-s3 theme-store-db-2'
+on=$tmp/recovered-with-test
+if render "${recover[@]}" --set database.restoreTest.enabled=true --set database.restoreTest.from=theme-store-db > "$on" 2> "$err"; then
+  pass "renders a restore test of the old database during a recovery"
+else
+  miss "renders a restore test of the old database during a recovery: $(grep -m1 '^Error' "$err")"
+fi
+check "recovery: the restore test reads the old database's backups" Cluster theme-store-db-2-restore-test "$from" 'barman-cloud.cloudnative-pg.io aws-s3 theme-store-db'
 
 exit $fail

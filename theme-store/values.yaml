@@ -1,7 +1,8 @@
 ## theme-store: one release renders Spree, the shop, the database and its
 ## backups, and both routes. The release name prefixes the objects (release
 ## `theme-store`: theme-store-spree, theme-store-shop, theme-store-db), except
-## the backup target, `aws-s3`. gitops-aypex products/theme-store sets
+## the backup targets, `aws-s3` and `restore-store`, and the database once
+## global.database.name is set. gitops-aypex products/theme-store sets
 ## global.hosts, global.media.bucket, the image tags (Kargo rewrites
 ## spree.image.tag and shop.image.tag) and robotsTag.
 ##
@@ -17,6 +18,11 @@ global:
   media:
     bucket: ""
     region: eu-west-2
+  ## The database's name; empty = <release>-db (theme-store-db). A global
+  ## because Spree's env reads it: DATABASE_URL is the `uri` in <name>-app. The
+  ## backups follow it too, and it's their folder in S3.
+  database:
+    name: ""
 
 gateway:
   name: main
@@ -36,8 +42,8 @@ externalSecrets:
   s3: IAM/theme-store          # the IAM user that reaches the media bucket
   cnpgBackup: IAM/cnpg         # the IAM user that writes database backups
 
-## The database. Two instances, never on one node. CNPG makes the secret
-## <release>-db-app, whose `uri` is Spree's DATABASE_URL.
+## The database (named by global.database.name). Two instances, never on one
+## node. CNPG makes the secret <name>-app, whose `uri` is Spree's DATABASE_URL.
 database:
   instances: 2
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-202611201711-standard-trixie@sha256:5827829071060876c4029650c04183e4ee562da3ebb9e88c914d67c8dc8669d6
@@ -61,6 +67,21 @@ database:
     retentionPolicy: 14d
     walCompression: gzip
     schedule: "0 0 * * * *"
+  ## Using a backup: see "Restoring the database" in the README.
+  ## Real recovery: give global.database.name a new name, and restoredFrom the old one. Both stay set.
+  restoredFrom: ""
+  restoredUpTo: ""   # stop at this time, as "2026-12-28T14:30:00Z"; empty = the newest change saved
+  ## Where a restore reads from, if not aws-s3 above: the second copy of the backups, say.
+  ## The live database goes on saving to aws-s3.
+  restoreStore:
+    bucket: ""
+    path: ""
+    secret: ""       # a Secret with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY; reading is enough
+  ## A temporary copy beside the live database, which it never touches.
+  restoreTest:
+    enabled: false
+    from: ""         # whose backups; empty = global.database.name
+    upTo: ""
 
 _security: &security
   podSecurityContext:
@@ -153,7 +174,7 @@ spree:
     - name: DATABASE_URL
       valueFrom:
         secretKeyRef:
-          name: "{{ .Release.Name }}-db-app"
+          name: '{{ include "theme-store.dbName" . }}-app'
           key: uri
     - name: SECRET_KEY_BASE
       valueFrom:
