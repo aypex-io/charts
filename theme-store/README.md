@@ -47,6 +47,10 @@ render fails if `restoredFrom` is the database's own name. ArgoCD never deletes 
 leaving the chart (`Prune=false`), so the old one stays until someone removes it by hand. A Cluster
 is made from a backup only once: changing these values afterwards changes nothing in it.
 
+A restore test left on during a recovery needs `database.restoreTest.from` set to the old name.
+The new database has no backups yet, so the render fails rather than leave ArgoCD waiting on the
+test for ever.
+
 ## Check
 
 ```sh

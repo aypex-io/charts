@@ -25,6 +25,17 @@ The database's name is also the S3 folder its backups go in, so a recovery
 {{- if eq .Values.database.restoredFrom $db }}
 {{- fail (printf "database.restoredFrom must be another database: %s is this one. A recovery gives global.database.name a new name, which is also the S3 folder its backups go in" $db) }}
 {{- end }}
+{{- /*
+A restore test with no `from` reads this database's own backups. Through a
+recovery there are none yet: the first comes from the ScheduledBackup (wave 0),
+which ArgoCD holds back until the test (wave -8) is Healthy, so the sync would
+wait for ever and Spree would stay on the old database.
+*/ -}}
+{{- with .Values.database }}
+{{- if and .restoredFrom .restoreTest.enabled (not .restoreTest.from) }}
+{{- fail (printf "database.restoreTest.from must name the database a recovery reads from: %s has no backups yet. Set it to %s, or turn the restore test off" $db .restoredFrom) }}
+{{- end }}
+{{- end }}
 {{- with .Values.database.restoreStore }}
 {{- if and (or .bucket .path .secret) (not (and .bucket .path .secret)) }}
 {{- fail "database.restoreStore needs all of bucket, path and secret, or none" }}

@@ -249,5 +249,16 @@ fails "refuses a Spree that reads another database" "Spree's DATABASE_URL must c
   --set global.database.name=theme-store-db-2 --set-json 'spree.extraEnvVars=[{"name":"DATABASE_URL","valueFrom":{"secretKeyRef":{"name":"theme-store-db-app","key":"uri"}}}]'
 fails "refuses a Spree with no DATABASE_URL" "Spree's DATABASE_URL must come from theme-store-db-app/uri" \
   --set-json 'spree.extraEnvVars=[{"name":"TMPDIR","value":"/rails/tmp/work"}]'
+# A restore test left on through a recovery would read the new database's
+# backups, which don't exist until after ArgoCD has waited on the test for ever.
+fails "refuses a restore test of a recovered database that has no backups yet" "database.restoreTest.from must name the database a recovery reads from" \
+  "${recover[@]}" --set database.restoreTest.enabled=true
+on=$tmp/recovered-with-test
+if render "${recover[@]}" --set database.restoreTest.enabled=true --set database.restoreTest.from=theme-store-db > "$on" 2> "$err"; then
+  pass "renders a restore test of the old database during a recovery"
+else
+  miss "renders a restore test of the old database during a recovery: $(grep -m1 '^Error' "$err")"
+fi
+check "recovery: the restore test reads the old database's backups" Cluster theme-store-db-2-restore-test "$from" 'barman-cloud.cloudnative-pg.io aws-s3 theme-store-db'
 
 exit $fail
