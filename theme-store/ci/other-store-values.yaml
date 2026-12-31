@@ -1,0 +1,34 @@
+# Another store on this chart, with every name of its own: its shop on its
+# domain's apex, Spree on a subdomain. All made up.
+global:
+  hosts:
+    shop: example.com
+    spree: spree.example.com
+  media:
+    bucket: other-store-media
+  store:
+    name: other-store
+    envPrefix: OTHER_STORE
+    mailFrom: no-reply@example.com
+    previewSeedTask: other_store:seed:preview
+    previewPaymentKeys:
+      - PAYPAL_SANDBOX_CLIENT_ID
+      - PAYPAL_SANDBOX_CLIENT_SECRET
+gateway:
+  sectionName: wildcard-example-com-https
+  sectionNames:
+    shop: example-com-https
+externalSecrets:
+  bundle: N27a/other-store
+  s3: IAM/other-store
+database:
+  backup:
+    destinationPath: s3://backups/pg/other-store/prd
+spree:
+  image:
+    repository: other-store-spree
+    tag: 0.1.1
+shop:
+  image:
+    repository: other-store-shop
+    tag: 0.1.1
