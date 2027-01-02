@@ -138,6 +138,7 @@ for p in SECRET_KEY_BASE:spree_secret_key_base \
   check "spree: ${p%:*} is ${p#*:}" ExternalSecret t-spree ".spec.target.template.data.${p%:*}" "{{ .${p#*:} }}"
 done
 check "shop: secrets from the store's bundle" ExternalSecret t-shop '.spec.dataFrom[0].extract.key' N27a/theme-store
+shop "no Turnstile unless asked for" "[$c.env[].name | select(test(\"TURNSTILE\"))] | length" 0
 check "shop: only its publishable key" ExternalSecret t-shop '.spec.target.template.data | to_entries | map(.key + "=" + .value) | join(",")' 'SPREE_PUBLISHABLE_KEY={{ .shop_spree_publishable_key }}'
 for e in t-s3:IAM/theme-store t-cnpg-backup:IAM/cnpg; do
   for k in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do

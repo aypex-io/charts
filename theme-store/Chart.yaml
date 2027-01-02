@@ -6,7 +6,7 @@ description: >-
   routes. One release in theme-store-prd, deployed by gitops-aypex
   products/theme-store, and one per pull request's preview (global.preview).
 type: application
-version: 0.4.0
+version: 0.5.0
 appVersion: "1.0.0"
 dependencies:
   - name: rails-server

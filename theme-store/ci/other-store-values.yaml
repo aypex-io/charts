@@ -11,6 +11,7 @@ global:
     envPrefix: OTHER_STORE
     mailFrom: no-reply@example.com
     previewSeedTask: other_store:seed:preview
+    turnstile: true
     previewPaymentKeys:
       - PAYPAL_SANDBOX_CLIENT_ID
       - PAYPAL_SANDBOX_CLIENT_SECRET
