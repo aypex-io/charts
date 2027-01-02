@@ -41,6 +41,10 @@ global:
     envPrefix: THEME_STORE               # a preview's <prefix>_PREVIEW and <prefix>_SHOP_URL
     mailFrom: themes@aypex.tech          # SMTP_FROM_ADDRESS
     previewSeedTask: theme_store:seed:preview
+    ## Cloudflare Turnstile on the shop's forms. On, the shop reads both keys from
+    ## the bundle (shop_turnstile_site_key, shop_turnstile_secret_key), so write
+    ## them there first. A preview never has it.
+    turnstile: false
     ## The payment provider's test keys: env vars a preview's Spree reads from
     ## <secretsFrom>-spree. A list, so an overlay replaces it whole.
     previewPaymentKeys:
@@ -369,6 +373,18 @@ shop:
         secretKeyRef:
           key: SPREE_PUBLISHABLE_KEY
           name: '{{ include "theme-store.secretsFrom" . }}-shop'
+    {{- if and .Values.global.store.turnstile (not .Values.global.preview.enabled) }}
+    - name: TURNSTILE_SITE_KEY
+      valueFrom:
+        secretKeyRef:
+          key: TURNSTILE_SITE_KEY
+          name: '{{ .Release.Name }}-shop'
+    - name: TURNSTILE_SECRET_KEY
+      valueFrom:
+        secretKeyRef:
+          key: TURNSTILE_SECRET_KEY
+          name: '{{ .Release.Name }}-shop'
+    {{- end }}
   extraVolumes:
     - name: tmp
       emptyDir: {}

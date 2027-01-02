@@ -32,6 +32,11 @@ is "prd: the shop's route takes the apex listener" "$(q prd HTTPRoute other-stor
 is "prd: Spree's route takes the shared listener" "$(q prd HTTPRoute other-store-other-store-spree '.spec.parentRefs[0].sectionName')" wildcard-example-com-https
 is "prd: mail's sender" "$(q prd Deployment other-store-spree "$(env SMTP_FROM_ADDRESS) | .value")" no-reply@example.com
 is "prd: its own backup folder" "$(q prd ObjectStore aws-s3 '.spec.configuration.destinationPath')" s3://backups/pg/other-store/prd
+for k in TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY; do
+  is "prd: the shop's $k" "$(q prd Deployment other-store-shop "$(env $k) | .valueFrom.secretKeyRef | .name + \"/\" + .key")" "other-store-shop/$k"
+  is "prd: $k from the bundle" "$(q prd ExternalSecret other-store-shop ".spec.target.template.data.$k")" "{{ .shop_$(tr '[:upper:]' '[:lower:]' <<< $k) }}"
+done
+is "preview: no Turnstile" "$(grep -c TURNSTILE "$tmp/preview" || true)" 0
 is "prd: no preview settings" "$(q prd Deployment other-store-spree '[.spec.template.spec.containers[0].env[].name | select(test("^(OTHER_STORE|PAYPAL)_"))] | length')" 0
 
 for w in shop spree; do

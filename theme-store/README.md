@@ -42,6 +42,7 @@ its overlay:
 | `global.store.mailFrom` | `SMTP_FROM_ADDRESS` |
 | `global.store.previewSeedTask` | The rake task a preview's Spree runs before it serves |
 | `global.store.previewPaymentKeys` | The payment provider's test keys, read from `<secretsFrom>-spree` |
+| `global.store.turnstile` | Cloudflare Turnstile on the shop's forms. Write `shop_turnstile_site_key` and `shop_turnstile_secret_key` to the bundle before turning it on |
 | `gateway.sectionName`, `gateway.sectionNames.{shop,spree}` | The listeners. An apex and its subdomains are separate ones |
 | `spree.image.repository`, `shop.image.repository` | Its images |
 | `externalSecrets.bundle`, `externalSecrets.s3` | Its keys |
